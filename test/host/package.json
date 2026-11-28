@@ -1,0 +1,9 @@
+{
+  "name": "@pi-vimmode/dev-host",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned pi host used by the test suite and type-check only. This manifest exists so that installing the host for development never leaves a node_modules/.bin/pi in the repository root: a launcher that resolves the current project's node_modules (Volta does this) would otherwise make this repo select the pi binary a developer runs interactively. The root manifest keeps pi as an optional peer, so `bun install` at the root creates no bin link; scripts/setup-dev-host.mjs installs it here and links it into the root tree for imports.",
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.7.0"
+  }
+}
