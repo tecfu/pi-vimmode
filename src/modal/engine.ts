@@ -68,6 +68,7 @@ import {
   insertKeySequence,
   isDelegatedResetKey,
   isProtectedPiDelegateKey,
+  keyMatches,
   keymapHasBinding,
   keySequence,
   modeUpdate,
