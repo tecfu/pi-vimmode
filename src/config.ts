@@ -512,8 +512,12 @@ function cloneMarks(marks: ResolvedVimMarks = DEFAULT_VIM_MARKS): ResolvedVimMar
   };
 }
 
-function cloneSearch(search: ResolvedVimSearch = DEFAULT_VIM_SEARCH): ResolvedVimSearch {
-  return { ...search };
+function cloneSearch(search: Partial<ResolvedVimSearch> = DEFAULT_VIM_SEARCH): ResolvedVimSearch {
+  // The input shape is Partial by contract (VimEditorOptions.search), so a user
+  // or fixture that sets only some keys must still resolve to a complete object:
+  // searchForOptions hands the result straight to matchesKey, and an absent key
+  // arrives there as undefined and throws inside pi-tui's parseKeyId.
+  return { ...DEFAULT_VIM_SEARCH, ...search };
 }
 
 function cloneEasymotion(
