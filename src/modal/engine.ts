@@ -921,9 +921,9 @@ function applyVisualBasicResolution(
         snapshot.cursor.line === snapshot.lines.length - 1 &&
         snapshot.cursor.col === (snapshot.lines[snapshot.cursor.line]?.length ?? 0))
     ) {
-      return invalidate(state);
+      return invalidate(clearPending(state));
     }
-    return moveUpdate(state, result.motion, snapshot, result.count);
+    return moveUpdate(clearPending(state), result.motion, snapshot, result.count);
   }
   if (result.type === "charCommand") {
     if (state.pendingRegister || result.command !== "replaceChar")

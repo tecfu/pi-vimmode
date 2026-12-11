@@ -2269,6 +2269,30 @@ test("normal line aliases, join, and paste-before work", () => {
   expect(changer.getVimMode()).toBe("insert");
 });
 
+test("default Space+a and Space+; move to the current line boundaries in normal mode", () => {
+  const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
+  editor.setText("first\n  abc\nlast");
+  typeKeys(editor, ["g", "g", "j", "l", "l", "l", " ", "a"]);
+  expectEditorState(editor, { cursor: { line: 1, col: 0 }, mode: "normal" });
+
+  typeKeys(editor, [" ", ";"]);
+  expectEditorState(editor, { cursor: { line: 1, col: 5 }, mode: "normal" });
+});
+
+test("default Space+a and Space+; extend visual selections to the line boundaries", () => {
+  for (const [key, selected] of [
+    ["a", "  ab"],
+    [";", "bc"],
+  ] as const) {
+    const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
+    editor.setText("  abc");
+    typeKeys(editor, ["g", "g", "l", "l", "l", "v", " ", key]);
+    expect(editor.getVimMode()).toBe("visual");
+    editor.handleInput("y");
+    expect(editor.getRegister()).toEqual({ type: "char", text: selected });
+  }
+});
+
 test("D and C operate to line end", () => {
   const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
   editor.setText("hello");

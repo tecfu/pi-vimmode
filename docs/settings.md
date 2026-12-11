@@ -327,8 +327,8 @@ Rules:
 | `piVimMode.keymap.motions.wordEndBig`         | `["E"]`          | Move to end of current or next whitespace-delimited WORD.                                                   |
 | `piVimMode.keymap.motions.wordPreviousEnd`    | `["ge"]`         | Move to previous word end.                                                                                  |
 | `piVimMode.keymap.motions.wordPreviousEndBig` | `["gE"]`         | Move to previous whitespace-delimited WORD end.                                                             |
-| `piVimMode.keymap.motions.lineStart`          | `["0"]`          | Move to start of current line.                                                                              |
-| `piVimMode.keymap.motions.lineEnd`            | `["$"]`          | Move to end of current line.                                                                                |
+| `piVimMode.keymap.motions.lineStart`          | `["0", " a"]`    | Move to start of current line (`0` or `Space` then `a`).                                                     |
+| `piVimMode.keymap.motions.lineEnd`            | `["$", " ;"]`    | Move to end of current line (`$` or `Space` then `;`).                                                       |
 | `piVimMode.keymap.motions.firstNonBlank`      | `["^", "_"]`     | Move to first non-blank character on current line.                                                          |
 | `piVimMode.keymap.motions.bufferStart`        | `["gg"]`         | Move to prompt start.                                                                                       |
 | `piVimMode.keymap.motions.bufferEnd`          | `["G"]`          | Move to prompt end.                                                                                         |
@@ -884,8 +884,8 @@ This is the resolved default shape. Comments are not valid JSON; this block omit
         "wordEndBig": ["E"],
         "wordPreviousEnd": ["ge"],
         "wordPreviousEndBig": ["gE"],
-        "lineStart": ["0"],
-        "lineEnd": ["$"],
+        "lineStart": ["0", " a"],
+        "lineEnd": ["$", " ;"],
         "firstNonBlank": ["^", "_"],
         "bufferStart": ["gg"],
         "bufferEnd": ["G"],

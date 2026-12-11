@@ -1194,7 +1194,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Canonical factory: `vim.action.motion.lineEnd()`
 - Supported mapping scopes: `normal`, `visual`, `visualLine`, `visualBlock`, `operatorPending`
 - Arguments: none
-- Default keys: `$`
+- Default keys: `$`, `  ; `
 - Compatibility aliases: none
 
 #### `motion.lineStart`
@@ -1204,7 +1204,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Canonical factory: `vim.action.motion.lineStart()`
 - Supported mapping scopes: `normal`, `visual`, `visualLine`, `visualBlock`, `operatorPending`
 - Arguments: none
-- Default keys: `0`
+- Default keys: `0`, `  a `
 - Compatibility aliases: none
 
 #### `motion.matchingPair`

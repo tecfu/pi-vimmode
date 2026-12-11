@@ -192,7 +192,8 @@ Enter        -> submit through Pi
 | Key                   | Action                                  | Notes                                                                                                                       |
 | --------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `h` / `j` / `k` / `l` | left / down / up / right                | Counts repeat adapter movement, e.g. `5l`. Arrow keys (Left, Down, Up, Right) are aliases for the same directional motions. |
-| `0` / `$`             | line start / line end                   | Current prompt line.                                                                                                        |
+| `0` or `Space a`      | line start                              | Current prompt line.                                                                                                        |
+| `$` or `Space ;`      | line end                                | Current prompt line.                                                                                                        |
 | `^` / `_`             | first non-blank on line                 | Both map to same action.                                                                                                    |
 | `w` / `b` / `e`       | word forward / word backward / word end | Prompt-local word movement; current behavior remains unchanged.                                                             |
 | `W` / `B` / `E`       | WORD forward / backward / end           | Whitespace-delimited WORD tokens, useful for flags and paths.                                                               |
@@ -452,7 +453,7 @@ Enter with `v` from normal mode.
 
 Supported actions:
 
-- Motions extend selection: `h`, `j`, `k`, `l`, `0`, `$`, `^`, `_`, `w`, `b`, `e`, `gg`, `G`, `%`, search, and mark jumps.
+- Motions extend selection: `h`, `j`, `k`, `l`, `0` or `Space a`, `$` or `Space ;`, `^`, `_`, `w`, `b`, `e`, `gg`, `G`, `%`, search, and mark jumps.
 - `V` switches to visual line mode without resetting anchor.
 - A configured `piVimMode.keymap.commands.visualBlock` binding switches to visual block mode without resetting anchor.
 - `y` yanks selection and returns normal.
