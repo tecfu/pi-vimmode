@@ -56,39 +56,52 @@ type ExpectedPropertyShape<Path extends DeclaredPropertyPaths> = Path extends "p
     ? "one printable character or null"
     : Path extends "startMode"
       ? '"insert" | "normal"'
-      : Path extends `cursor.${string}`
-        ? '"block" | "bar" | "underline"'
-        : Path extends "keymap.actionPresets"
-          ? 'readonly ("paragraph-editing" | "markdown-wrapping")[]'
-          : Path extends "keymap.operatorMotions"
-            ? "partial record of operator names to motion-name arrays"
-            : Path extends "ui.status.position"
-              ? '"left" | "right"'
-              : Path extends "ui.status.items"
-                ? 'readonly ("mode" | "pendingOperator" | "selection" | "cursorPosition")[]'
-                : Path extends "ui.selection.previewMaxChars" | "search.maxHighlights"
-                  ? "non-negative integer"
-                  : Path extends "ui.cursorPosition.base"
-                    ? "0 | 1"
-                    : Path extends "ui.workbench.reservedRows"
-                      ? "integer from 0 through 5"
-                      : Path extends "macros.slots" | "marks.slots"
-                        ? "readonly lowercase register-name[]"
-                        : Path extends "macros.maxReplaySteps"
-                          ? "positive integer"
-                          : Path extends "feedback.noop"
-                            ? '"off" | "status"'
-                            : Path extends "ui.mode.labels" | "ui.mode.narrowLabels"
-                              ? "partial record of Vim modes to strings"
-                              : Path extends "promptStructures.targets"
-                                ? "partial record of prompt-structure targets to booleans"
-                                : Path extends "promptTransforms.actions"
-                                  ? "partial record of prompt-transform actions to booleans"
-                                  : Path extends "promptTransforms.commands"
-                                    ? "partial record of prompt-transform actions to string arrays"
-                                    : Path extends "ui.cursorPosition.format"
-                                      ? "string"
-                                      : "boolean";
+      : Path extends "queueDir"
+        ? "string path"
+        : Path extends "queue.peerTrust"
+          ? '"auto" or "manual"'
+          : Path extends "queue.ttlHours"
+            ? "positive number"
+            : Path extends `cursor.${string}`
+              ? '"block" | "bar" | "underline"'
+              : Path extends "keymap.actionPresets"
+                ? 'readonly ("paragraph-editing" | "markdown-wrapping")[]'
+                : Path extends "keymap.operatorMotions"
+                  ? "partial record of operator names to motion-name arrays"
+                  : Path extends "ui.status.position"
+                    ? '"left" | "right"'
+                    : Path extends "ui.status.items"
+                      ? 'readonly ("mode" | "pendingOperator" | "selection" | "cursorPosition")[]'
+                      : Path extends "ui.selection.previewMaxChars" | "search.maxHighlights"
+                        ? "non-negative integer"
+                        : Path extends "ui.cursorPosition.base"
+                          ? "0 | 1"
+                          : Path extends "ui.workbench.reservedRows"
+                            ? "integer from 0 through 5"
+                            : Path extends "macros.slots" | "marks.slots"
+                              ? "readonly lowercase register-name[]"
+                              : Path extends "macros.maxReplaySteps"
+                                ? "positive integer"
+                                : Path extends "feedback.noop"
+                                  ? '"off" | "status"'
+                                  : Path extends "ui.mode.labels" | "ui.mode.narrowLabels"
+                                    ? "partial record of Vim modes to strings"
+                                    : Path extends "promptStructures.targets"
+                                      ? "partial record of prompt-structure targets to booleans"
+                                      : Path extends "promptTransforms.actions"
+                                        ? "partial record of prompt-transform actions to booleans"
+                                        : Path extends "promptTransforms.commands"
+                                          ? "partial record of prompt-transform actions to string arrays"
+                                          : Path extends
+                                                | "ui.cursorPosition.format"
+                                                | "search.firstMatchKey"
+                                                | "search.lastMatchKey"
+                                                | "search.nextMatchKey"
+                                                | "search.previousMatchKey"
+                                                | "search.highlightColor"
+                                                | "search.currentHighlightColor"
+                                            ? "string"
+                                            : "boolean";
 type ExpectedPropertyAliases<Path extends DeclaredPropertyPaths> = Path extends "leader"
   ? readonly [`vim.g.${keyof VimConfigApi["g"] & string}`]
   : readonly [];
@@ -150,6 +163,15 @@ type PropertyValueCoverage = Assert<
       "search.clearOnCancel": boolean;
       "search.clearOnInsert": boolean;
       "search.maxHighlights": number;
+      "search.firstMatchKey": VimConfigApi["search"]["firstMatchKey"];
+      "search.lastMatchKey": VimConfigApi["search"]["lastMatchKey"];
+      "search.nextMatchKey": VimConfigApi["search"]["nextMatchKey"];
+      "search.previousMatchKey": VimConfigApi["search"]["previousMatchKey"];
+      "search.highlightColor": VimConfigApi["search"]["highlightColor"];
+      "search.currentHighlightColor": VimConfigApi["search"]["currentHighlightColor"];
+      queueDir: VimConfigApi["queueDir"];
+      "queue.peerTrust": VimConfigApi["queue"]["peerTrust"];
+      "queue.ttlHours": VimConfigApi["queue"]["ttlHours"];
       "exCommand.autocomplete": boolean;
       "feedback.noop": VimConfigApi["feedback"]["noop"];
       "promptStructures.enabled": boolean;

@@ -106,6 +106,7 @@ import {
 import { clearRegisterTarget, isRegisterPrefixKey, registerTargetForKey } from "./registers.ts";
 import {
   handlePendingSearchInput,
+  jumpToSearchEdgeMatch,
   pendingSearchDisplay,
   repeatSearch,
   startSearchUpdate,
@@ -796,6 +797,28 @@ function handlePendingOperatorInput(
   }
 }
 
+function searchNavigationUpdate(
+  state: ModalState,
+  snapshot: EditorSnapshot,
+  options: ModalOptions,
+  data: string,
+): ModalUpdate | undefined {
+  if (state.pending || state.pendingRegister || !state.lastSearch) return undefined;
+  const searchOptions = searchForOptions(options);
+  if (keyMatches(data, searchOptions.nextMatchKey))
+    return repeatSearch(state, snapshot, options, false);
+  if (keyMatches(data, searchOptions.previousMatchKey))
+    return repeatSearch(state, snapshot, options, true);
+  if (keyMatches(data, searchOptions.lastMatchKey))
+    return jumpToSearchEdgeMatch(state, snapshot, options, "last");
+  // Enter submits the prompt in normal mode; never reinterpret it as a
+  // first-match jump (a legacy firstMatchKey of "enter" included).
+  const isSubmitKey = keyMatches(data, "enter") || keyMatches(data, "return");
+  if (!isSubmitKey && keyMatches(data, searchOptions.firstMatchKey))
+    return jumpToSearchEdgeMatch(state, snapshot, options, "first");
+  return undefined;
+}
+
 function handleNormalInput(
   state: ModalState,
   snapshot: EditorSnapshot,
@@ -809,6 +832,11 @@ function handleNormalInput(
   }
 
   if (isDelegatedResetKey(data)) return resetAndDelegate(state, options, data);
+  // Search navigation keys (n/N/first/last) are matched against raw input
+  // here, before keySequence decoding, so modified keys such as
+  // shift+enter and ctrl+f are not delegated away as unparseable input.
+  const searchNavigation = searchNavigationUpdate(state, snapshot, options, data);
+  if (searchNavigation) return searchNavigation;
   const key = keySequence(data);
   if (!key) {
     const nextState = clearPending(state);
@@ -816,13 +844,6 @@ function handleNormalInput(
   }
 
   const keymap = keymapForOptions(options);
-  const searchOptions = searchForOptions(options);
-  if (!state.pending && !state.pendingRegister && state.lastSearch) {
-    if (keyMatches(data, searchOptions.nextMatchKey))
-      return repeatSearch(state, snapshot, options, false);
-    if (keyMatches(data, searchOptions.previousMatchKey))
-      return repeatSearch(state, snapshot, options, true);
-  }
   const pendingOperator = operatorActionForSequence(state.pending, keymap);
   const earlyUpdate = handleNormalEscapeOrProtectedInput(
     state,
@@ -907,6 +928,15 @@ function applyVisualCommand(
   return invalidate(state.pendingRegister ? clearPending(state) : state);
 }
 
+function isMotionAtBufferBoundary(motion: string, snapshot: EditorSnapshot): boolean {
+  if (motion === "up") return snapshot.cursor.line === 0 && snapshot.cursor.col === 0;
+  if (motion === "down") {
+    const lineLength = snapshot.lines[snapshot.cursor.line]?.length ?? 0;
+    return snapshot.cursor.line === snapshot.lines.length - 1 && snapshot.cursor.col === lineLength;
+  }
+  return false;
+}
+
 function applyVisualBasicResolution(
   state: ModalState,
   snapshot: EditorSnapshot,
@@ -915,14 +945,7 @@ function applyVisualBasicResolution(
 ): ModalUpdate | undefined {
   if (result.type === "motion") {
     if (state.pendingRegister) return invalidate(clearPending(state));
-    if (
-      (result.motion === "up" && snapshot.cursor.line === 0 && snapshot.cursor.col === 0) ||
-      (result.motion === "down" &&
-        snapshot.cursor.line === snapshot.lines.length - 1 &&
-        snapshot.cursor.col === (snapshot.lines[snapshot.cursor.line]?.length ?? 0))
-    ) {
-      return invalidate(state);
-    }
+    if (isMotionAtBufferBoundary(result.motion, snapshot)) return invalidate(state);
     return moveUpdate(state, result.motion, snapshot, result.count);
   }
   if (result.type === "charCommand") {

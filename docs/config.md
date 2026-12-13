@@ -332,7 +332,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 <a id="config-property-search-firstMatchKey"></a>
 
 - Accepted shape: `string`
-- Built-in default: `"enter"`
+- Built-in default: `"ctrl+enter"`
 - Assignment semantics: replaces value
 - JSON crosswalk: `piVimMode.search.firstMatchKey`
 - Compatibility aliases: none
@@ -402,7 +402,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 <a id="config-property-search-previousMatchKey"></a>
 
 - Accepted shape: `string`
-- Built-in default: `"p"`
+- Built-in default: `"shift+n"`
 - Assignment semantics: replaces value
 - JSON crosswalk: `piVimMode.search.previousMatchKey`
 - Compatibility aliases: none

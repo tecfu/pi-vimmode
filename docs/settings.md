@@ -680,12 +680,12 @@ These settings control prompt-search highlighting and navigation keys.
 | `piVimMode.search.clearOnInsert`    | `true`  | boolean              | Clears visible highlights when entering insert mode. Does not erase repeat-search state.                                             |
 | `piVimMode.search.maxHighlights`    | `200`   | non-negative integer | Maximum non-current match ranges rendered. `0` disables non-current ranges.                                                          |
 
-| `piVimMode.search.firstMatchKey` | `"enter"` | string | Key that accepts a forward search from the beginning of the buffer. |
+| `piVimMode.search.firstMatchKey` | `"ctrl+enter"` | string | Key that accepts a forward search from the beginning of the buffer. Enter always completes a pending search from the cursor in its direction. |
 | `piVimMode.search.lastMatchKey` | `"shift+enter"` | string | Key that accepts a backward search from the end of the buffer. |
 | `piVimMode.search.highlightColor` | `\x1b[43m` | ANSI escape code string | Color applied to non-current search matches. |
 | `piVimMode.search.currentHighlightColor` | `\x1b[30;43m` | ANSI escape code string | Color applied to the current search match. |
 | `piVimMode.search.nextMatchKey` | `"n"` | string | Key used for the next search match after a search is active. |
-| `piVimMode.search.previousMatchKey` | `"p"` | string | Key used for the previous search match after a search is active. |## EasyMotion settings
+| `piVimMode.search.previousMatchKey` | `"shift+n"` | string | Key used for the previous search match after a search is active (`N` in a terminal). |## EasyMotion settings
 
 These settings control the visual appearance of EasyMotion character-search labels.
 

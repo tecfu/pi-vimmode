@@ -266,10 +266,10 @@ export const DEFAULT_VIM_SEARCH = Object.freeze({
   clearOnCancel: true,
   clearOnInsert: true,
   maxHighlights: 200,
-  firstMatchKey: "enter",
+  firstMatchKey: "ctrl+enter",
   lastMatchKey: "shift+enter",
   nextMatchKey: "n",
-  previousMatchKey: "p",
+  previousMatchKey: "shift+n",
   highlightColor: "\x1b[43m",
   currentHighlightColor: "\x1b[30;43m",
 }) as unknown as ResolvedVimSearch;
@@ -527,7 +527,11 @@ function cloneSearch(search: Partial<ResolvedVimSearch> = DEFAULT_VIM_SEARCH): R
   // or fixture that sets only some keys must still resolve to a complete object:
   // searchForOptions hands the result straight to matchesKey, and an absent key
   // arrives there as undefined and throws inside pi-tui's parseKeyId.
-  return { ...DEFAULT_VIM_SEARCH, ...search };
+  const resolved: Record<string, unknown> = { ...DEFAULT_VIM_SEARCH };
+  for (const [field, value] of Object.entries(search)) {
+    if (value !== undefined) resolved[field] = value;
+  }
+  return resolved as ResolvedVimSearch;
 }
 
 function cloneEasymotion(

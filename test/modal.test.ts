@@ -6,6 +6,7 @@ import type { EasymotionTarget, ResolvedVimEditorOptions } from "../src/types.ts
 import {
   createVimConfigPlan,
   DEFAULT_VIM_KEYMAP,
+  DEFAULT_VIM_SEARCH,
   resolveVimOptions,
   type VimConfigPlan,
 } from "../src/config.ts";
@@ -4121,6 +4122,25 @@ test("normal mode supports backward prompt search and repeat", () => {
   expect(result.state.pendingSearch).toBeUndefined();
 });
 
+test("paste key still pastes after a search (previous-match key is not p)", () => {
+  const result = applyModalKeys({ mode: "normal" }, "one two one", p(0, 0), [
+    "y",
+    "y",
+    "/",
+    "o",
+    "n",
+    "e",
+    "\r",
+    "p",
+  ]);
+  expect(result.text).toBe("one two one\none two one");
+  expect(result.state.lastSearch).toEqual({
+    query: "one",
+    direction: "forward",
+    matcherMode: "literal",
+  });
+});
+
 test("backward prompt search displays question prefix while pending", () => {
   const opened = handleModalInput({ mode: "normal" }, snapshot, options, "?");
   expect(opened.state.pendingSearch).toEqual({ query: "", direction: "backward" });
@@ -4228,11 +4248,8 @@ test("prompt search highlight state honors config and clear events", () => {
     {
       ...options,
       search: {
+        ...DEFAULT_VIM_SEARCH,
         highlight: false,
-        highlightCurrent: true,
-        clearOnCancel: true,
-        clearOnInsert: true,
-        maxHighlights: 200,
       },
     },
   );
@@ -4266,11 +4283,8 @@ test("prompt search highlight state honors config and clear events", () => {
   const preserveOnInsert = applyModalKeys(highlighted.state, "one two one", p(0, 8), ["i"], {
     ...options,
     search: {
-      highlight: true,
-      highlightCurrent: true,
-      clearOnCancel: true,
+      ...DEFAULT_VIM_SEARCH,
       clearOnInsert: false,
-      maxHighlights: 200,
     },
   });
   expect(preserveOnInsert.state.searchHighlight).toEqual({ query: "one", current: p(0, 8) });

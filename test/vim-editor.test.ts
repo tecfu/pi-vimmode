@@ -8,6 +8,7 @@ import { setClipboardTextReaderForTesting } from "../src/clipboard.ts";
 import {
   createVimConfigPlan,
   DEFAULT_VIM_OPTIONS,
+  DEFAULT_VIM_SEARCH,
   resolveVimOptions,
   type VimConfigPlan,
   type VimRuntimeConfiguration,
@@ -1475,14 +1476,16 @@ test("normal mode searches prompt text and repeats matches", () => {
   const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
   editor.setText("one two one");
   typeKeys(editor, ["g", "g", "/", "o", "n", "e", "\r"]);
-  expectEditorState(editor, { text: "one two one", cursor: { line: 0, col: 0 }, mode: "normal" });
+  // Enter completes from the cursor in the search direction: the next
+  // match after the one at col 0.
+  expectEditorState(editor, { text: "one two one", cursor: { line: 0, col: 8 }, mode: "normal" });
   expect(editor.render(20).join("\n")).toContain(SEARCH_CURRENT_START);
   expect(editor.render(20).join("\n")).toContain(SEARCH_START);
 
   editor.handleInput("n");
-  expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
-  editor.handleInput("p");
   expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
+  editor.handleInput("N");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
   editor.handleInput("shift+enter");
   expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
 });
@@ -1492,6 +1495,7 @@ test("normal search highlights matches while typing and supports configured firs
     ...DEFAULT_VIM_OPTIONS,
     startMode: "normal",
     search: {
+      ...DEFAULT_VIM_SEARCH,
       firstMatchKey: "ctrl+f",
       lastMatchKey: "ctrl+b",
       nextMatchKey: "]",
@@ -1503,11 +1507,13 @@ test("normal search highlights matches while typing and supports configured firs
   editor.setText("one two one three one");
   typeKeys(editor, ["g", "g", "/", "o", "n", "e"]);
 
-  expect(editor.render(40).join("\n")).toContain("\x1b[41mone");
+  // Search styling is per-cell (each cell carries its own reset), so the
+  // match at the cursor appears as a styled first cell, not contiguous text.
+  expect(editor.render(40).join("\n")).toContain("\x1b[41mo");
 
   editor.handleInput("ctrl+f");
   expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
-  expect(editor.render(40).join("\n")).toContain("\x1b[97;41mone");
+  expect(editor.render(40).join("\n")).toContain("\x1b[97;41mo");
 
   editor.handleInput("]");
   expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
@@ -1516,7 +1522,7 @@ test("normal search highlights matches while typing and supports configured firs
   expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
 
   editor.handleInput("ctrl+b");
-  expect(editor.getCursor()).toEqual({ line: 0, col: 16 });
+  expect(editor.getCursor()).toEqual({ line: 0, col: 18 });
 });
 
 test("search highlight rendering can be disabled", () => {
@@ -1524,16 +1530,13 @@ test("search highlight rendering can be disabled", () => {
     ...DEFAULT_VIM_OPTIONS,
     startMode: "normal",
     search: {
+      ...DEFAULT_VIM_SEARCH,
       highlight: false,
-      highlightCurrent: true,
-      clearOnCancel: true,
-      clearOnInsert: true,
-      maxHighlights: 200,
     },
   });
   editor.setText("one two one");
   typeKeys(editor, ["g", "g", "/", "o", "n", "e", "\r"]);
-  expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
+  expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
   expect(editor.render(20).join("\n")).not.toContain(SEARCH_START);
 });
 
