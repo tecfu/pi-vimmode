@@ -230,6 +230,7 @@ export function clearCommandPending(state: ModalState): ModalState {
     pendingInsertEscapeInputs: _pendingInsertEscapeInputs,
     exMessage: _exMessage,
     helpPopup: _helpPopup,
+    pendingWindowPrefix: _pendingWindowPrefix,
     ...rest
   } = state;
   return rest;

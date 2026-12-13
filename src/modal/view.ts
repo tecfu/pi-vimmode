@@ -25,6 +25,8 @@ export type ModalStatusInput = ModalVisualStatusInput & {
   queueActive?: boolean;
   /** Pending queued prompts, shown as `QUEUE n` while queue mode is on. */
   queueCount?: number;
+  /** Set while the transcript window is active, shown as `CHAT` in the mode group. */
+  window?: "transcript";
 };
 
 export type ModalStatus = {
@@ -41,6 +43,9 @@ function queueStatusLabel(count?: number): string {
   return count && count > 0 ? `${QUEUE_MODE_STATUS_LABEL} ${count}` : QUEUE_MODE_STATUS_LABEL;
 }
 
+/** Shown in the status row while keys address the chat output instead of the prompt. */
+export const CHAT_WINDOW_STATUS_LABEL = "CHAT";
+
 export function modalModeLabel(mode: VimMode, width: number, ui?: ResolvedVimUi): string {
   const full =
     ui?.mode.labels[mode] ??
@@ -55,18 +60,21 @@ export function modalModeLabel(mode: VimMode, width: number, ui?: ResolvedVimUi)
   return width < full.length + 4 ? narrow : full;
 }
 
+function modeStatusParts(input: ModalStatusInput, ui: ResolvedVimUi): string[] {
+  const parts: string[] = [];
+  if (ui.mode.enabled) parts.push(modalModeLabel(input.mode, input.width, ui));
+  if (input.recordingSlot) parts.push(`REC ${input.recordingSlot}`);
+  if (input.queueActive) parts.push(queueStatusLabel(input.queueCount));
+  if (input.window === "transcript") parts.push(CHAT_WINDOW_STATUS_LABEL);
+  return parts;
+}
+
 function statusPartsForItem(
   item: ResolvedVimUi["status"]["items"][number],
   input: ModalStatusInput,
   ui: ResolvedVimUi,
 ): string[] {
-  if (item === "mode") {
-    return [
-      ...(ui.mode.enabled ? [modalModeLabel(input.mode, input.width, ui)] : []),
-      ...(input.recordingSlot ? [`REC ${input.recordingSlot}`] : []),
-      ...(input.queueActive ? [queueStatusLabel(input.queueCount)] : []),
-    ];
-  }
+  if (item === "mode") return modeStatusParts(input, ui);
   if (item === "pendingOperator" && input.pending) return [`${input.pending}…`];
   if (item === "selection" && ui.selection.enabled) {
     const selection = modalVisualStatus(input).trim();
@@ -86,6 +94,8 @@ export function modalStatus(input: ModalStatusInput): ModalStatus {
     parts.unshift(`REC ${input.recordingSlot}`);
   if (input.queueActive && !ui.status.items.includes("mode"))
     parts.unshift(queueStatusLabel(input.queueCount));
+  if (input.window === "transcript" && !ui.status.items.includes("mode"))
+    parts.unshift(CHAT_WINDOW_STATUS_LABEL);
 
   const status = parts.length > 0 ? ` ${parts.join(" ")} ` : "";
   return ui.status.position === "right" ? { left: "", right: status } : { left: status, right: "" };

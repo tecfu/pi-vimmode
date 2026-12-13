@@ -20,6 +20,7 @@ import { QueueService, type CheckpointCapture } from "./queue-service.ts";
 import { type QueueIdentity, defaultQueueDir, QueueFile } from "./queue-store.ts";
 import { queuePaths } from "./queue-store.ts";
 import { registerQueueTool } from "./queue-tool.ts";
+import { extractTranscriptLinks } from "./transcript-links.ts";
 import { type ResetTerminalCursorStyleOptions, VimEditor } from "./vim-editor.ts";
 
 type VimEditorFactory = (
@@ -47,6 +48,7 @@ type CreateEditor = (
     onQueueModeChange?: (active: boolean) => void;
     queue?: PromptQueueFacade;
     queueSource?: QueueManagerSource;
+    transcriptLinks?: () => readonly string[];
   },
 ) => TrackedEditor;
 type Schedule = (callback: () => void) => void;
@@ -156,6 +158,8 @@ type EditorState = {
   editors: Set<TrackedEditor>;
   editorFactory: VimEditorFactory;
   currentShutdown?: () => void;
+  /** URL provider for transcript-window link hints, bound to the live session context. */
+  currentTranscriptLinks?: () => readonly string[];
   queueMessage?: (text: string) => void;
   queueModeChange?: (active: boolean) => void;
   /** Prompts entered while queue mode is on; Pi only ever sees the head. */
@@ -182,6 +186,10 @@ type EditorState = {
 
 function finishInstall(state: EditorState, ctx: ExtensionContext, force = false): void {
   state.currentShutdown = () => ctx.shutdown();
+  state.currentTranscriptLinks = () =>
+    extractTranscriptLinks(
+      (ctx.sessionManager as { getBranch?: () => unknown[] } | undefined)?.getBranch?.() ?? [],
+    );
   state.notify = (message, level = "info") => ctx.ui.notify(message, level);
   const current = ctx.ui.getEditorComponent();
   if (current === state.editorFactory) {
@@ -261,6 +269,7 @@ function createEditorState(dependencies: VimLifecycleDependencies): EditorState 
       onQueueModeChange: state.queueModeChange,
       queue: state.queueFacade,
       queueSource: state.queueSource,
+      transcriptLinks: () => state.currentTranscriptLinks?.() ?? [],
     });
     state.editors.add(editor);
     if (state.agentBusy) editor.setAgentBusy(true);
@@ -629,6 +638,7 @@ export function registerVimLifecycle(
     state.config.invalidate();
     state.installGeneration += 1;
     state.currentShutdown = undefined;
+    state.currentTranscriptLinks = undefined;
     state.previousEditorFactory = undefined;
     state.hasInstalledFactory = false;
     resetKnownEditors(state, {

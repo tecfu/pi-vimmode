@@ -416,6 +416,19 @@ EasyMotion is opt-in; it has no default binding. Bind `command.easymotion`, type
 
 Labels are render-only substitutions over unchanged prompt cells. Escape, invalid labels, and missing matches leave prompt text and undo/redo history unchanged. Valid labels move the cursor without creating an edit. Configure label color with `piVimMode.easymotion.labelColor`.
 
+## Windows and transcript link hints
+
+pi-vimmode has two windows, switched Vim-style with the builtin `Ctrl-W` prefix: `Ctrl-W Ctrl-W` and `Ctrl-W w` toggle between the prompt window and the transcript window. Any other key after `Ctrl-W` clears the prefix. Switching is available from normal mode in the prompt window (not insert or visual mode — insert-mode `Ctrl-W` keeps its delete-word-backward meaning) and from the transcript window. The status row shows `CHAT` while the transcript window is active, and the prompt buffer, cursor, and registers are preserved untouched across a switch. Submitting or resetting (for example `Ctrl-C`) always returns to the prompt window.
+
+Keys take their meaning from the active window:
+
+- Prompt window: `f` is line-local character search, as before.
+- Transcript window: `f` opens labeled link hints for the chat output. Links come from the session transcript (assistant text and tool results) plus any URLs still in the prompt buffer, in transcript order, deduplicated. Press a label — or move with `j`/`k`/arrows and `Enter` — to open the URL in the platform browser and yank it into the unnamed register and the system clipboard; selecting also returns to the prompt window. `Esc` closes the hints; `q`, `Esc`, or `Enter` in the transcript window return to the prompt window.
+
+Labels use the same `a`-`zA`-`Z` pool as EasyMotion (at most 52 links; any beyond that are reported as not shown). Because pi-vimmode cannot repaint Pi's transcript rendering, hints are presented in an overlay list rather than in place on the transcript.
+
+In fullscreen terminals Pi already handles its own viewport keys (page up/down, Ctrl-Home/End) before the editor sees them, in either window. There is no extension-side transcript scrolling: other keys in the transcript window are no-ops for now.
+
 ## Character search
 
 `f`, `F`, `t`, and `T` search within the current line only. They work as normal-mode motions and as targets after `d`, `c`, or `y`.

@@ -53,6 +53,7 @@ import {
   READ_ONLY_POPUP_MIN_WIDTH,
   ReadOnlyPopupOverlayComponent,
 } from "./keybinding-discovery-overlay.ts";
+import { LinkHintsOverlayComponent } from "./link-hints-overlay.ts";
 import { keyMatches } from "./modal/core.ts";
 import {
   canFastDelegateInsertInput,
@@ -60,6 +61,7 @@ import {
   modalPendingDisplay,
 } from "./modal/engine.ts";
 import { appendMessageHistory } from "./modal/inspect.ts";
+import { applyRegisterWrite } from "./modal/registers.ts";
 import { createModalState, resetTransientState } from "./modal/state.ts";
 import { modalStatus } from "./modal/view.ts";
 import { QueueManagerOverlayComponent } from "./queue-manager-overlay.ts";
@@ -71,6 +73,7 @@ import {
   RESET_CURSOR_SHAPE,
   restyleCursorMarker,
 } from "./render.ts";
+import { extractLinksFromText, mergeLinkLists, openExternalLink } from "./transcript-links.ts";
 
 const KEY = {
   left: "\x1b[D",
@@ -241,6 +244,8 @@ export type VimEditorOptions = {
   queue?: PromptQueueFacade;
   /** The same queue plus the other sessions' queue files, when there is a store to read. */
   queueSource?: QueueManagerSource;
+  /** URLs found in the chat transcript, for transcript-window link hints. */
+  transcriptLinks?: () => readonly string[];
 };
 
 export type ResetTerminalCursorStyleOptions = {
@@ -268,6 +273,8 @@ export class VimEditor extends CustomEditor {
   private readonly onQueueMessage?: (text: string) => void;
   private readonly queue?: PromptQueueFacade;
   private readonly queueSource?: QueueManagerSource;
+  private readonly transcriptLinks?: () => readonly string[];
+  private linkHintsOverlay: OverlayHandle | undefined;
 
   constructor(
     tui: TUI,
@@ -288,6 +295,7 @@ export class VimEditor extends CustomEditor {
     this.onQueueMessage = vimOptions?.onQueueMessage;
     this.queue = vimOptions?.queue;
     this.queueSource = vimOptions?.queueSource;
+    this.transcriptLinks = vimOptions?.transcriptLinks;
     this.modalState = createModalState(this.options.startMode);
     this.originalHardwareCursorVisible = this.getHardwareCursorVisibility();
     this.applyTerminalCursorStyle(cursorStyleForMode(this.options, this.modalState.mode));
@@ -452,6 +460,7 @@ export class VimEditor extends CustomEditor {
       queueActive: this.queueMode,
       queueCount: this.queue?.size() ?? 0,
       ui: uiForOptions(this.options),
+      window: this.modalState.activeWindow,
     });
     const statusLine = fitStatusBorder(status.left, status.right, width, this.borderColor);
     if (this.isShowingAutocomplete()) lines.push(statusLine);
@@ -667,6 +676,9 @@ export class VimEditor extends CustomEditor {
       case "openQueueManager":
         this.openQueueManager();
         return;
+      case "showLinkHints":
+        this.openLinkHints();
+        return;
       case "toggleQueueMode":
         this.toggleQueueModeFromKey();
         return;
@@ -739,6 +751,63 @@ export class VimEditor extends CustomEditor {
     const plan = withoutQueueModeBindings(configuration.plan);
     this.inactivePlanCache = { configuration, plan };
     return plan;
+  }
+
+  private openLinkHints(): void {
+    this.linkHintsOverlay?.hide();
+    this.linkHintsOverlay = undefined;
+    const urls = mergeLinkLists(
+      this.transcriptLinks?.() ?? [],
+      extractLinksFromText(this.getText()),
+    );
+    const termWidth = this.terminalColumns();
+    const termHeight = this.terminalRows();
+    if (urls.length === 0 || !canShowReadOnlyPopup(termWidth, termHeight)) {
+      this.modalState = {
+        ...this.modalState,
+        exMessage: {
+          kind: "info",
+          text:
+            urls.length === 0
+              ? "No links found in the transcript"
+              : "Link hints unavailable: terminal too small",
+        },
+      };
+      this.invalidate();
+      return;
+    }
+    let handle: OverlayHandle | undefined;
+    const component = new LinkHintsOverlayComponent(this.tui, urls, this.overlayTheme, {
+      onSelect: (url) => {
+        handle?.hide();
+        if (this.linkHintsOverlay === handle) this.linkHintsOverlay = undefined;
+        this.applyLinkSelection(url);
+      },
+      onClose: () => {
+        handle?.hide();
+        if (this.linkHintsOverlay === handle) this.linkHintsOverlay = undefined;
+        this.tui.requestRender();
+      },
+    });
+    handle = this.tui.showOverlay(component, {
+      anchor: "center",
+      width: "90%",
+      minWidth: READ_ONLY_POPUP_MIN_WIDTH,
+      maxHeight: "90%",
+      margin: 2,
+      visible: (width, height) => canShowReadOnlyPopup(width, height),
+    });
+    this.linkHintsOverlay = handle;
+    this.invalidate();
+  }
+
+  private applyLinkSelection(url: string): void {
+    const written = applyRegisterWrite(this.modalState, { type: "char", text: url });
+    const { activeWindow: _window, pendingWindowPrefix: _prefix, ...promptState } = written.state;
+    this.modalState = promptState;
+    this.copyClipboard(url);
+    openExternalLink(url);
+    this.invalidate();
   }
 
   private openQueueManager(): void {

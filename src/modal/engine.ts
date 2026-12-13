@@ -112,6 +112,7 @@ import {
   startSearchUpdate,
 } from "./search.ts";
 import { transitionMode } from "./state.ts";
+import { handleTranscriptWindowInput, handleWindowPrefixInput } from "./transcript-window.ts";
 import { captureBeforeVisualExit } from "./visual.ts";
 import {
   applyVisualOperator,
@@ -1194,6 +1195,15 @@ function routeModalInput(
     return handlePendingExInput(routedState, snapshot, options, data, diagnostics);
   if (routedState.pendingSearch)
     return handlePendingSearchInput(routedState, snapshot, options, data);
+  // Window routing: the transcript window captures every key, and the
+  // Ctrl-W prefix is recognized before insert/visual handling so it works
+  // from the prompt window's normal mode. Insert mode never reaches here
+  // with the prefix armed (toggling requires normal mode), so insert's
+  // Ctrl-W delete-word-backward is unaffected.
+  if (routedState.activeWindow === "transcript")
+    return handleTranscriptWindowInput(routedState, snapshot, options, data);
+  const windowPrefix = handleWindowPrefixInput(routedState, snapshot, options, data);
+  if (windowPrefix) return windowPrefix;
   if (routedState.mode === "insert") return handleInsertInput(routedState, snapshot, options, data);
   if (
     routedState.mode === "visual" ||
@@ -1206,6 +1216,7 @@ function routeModalInput(
 }
 
 export function modalPendingDisplay(state: ModalState): string | undefined {
+  if (state.pendingWindowPrefix) return "^W";
   if (state.pendingEasymotion?.kind === "char") return "EasyMotion: Find Char...";
   if (state.pendingEasymotion?.kind === "highlight") {
     return `Jump [${state.pendingEasymotion.targets.map((t) => t.label).join("")}]: `;

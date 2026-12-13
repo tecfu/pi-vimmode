@@ -2381,6 +2381,81 @@ test("scoped operator aliases repeat as linewise operations", () => {
   expect(result.text).toBe("two\nthree");
 });
 
+test("ctrl+w prefix toggles between prompt and transcript windows", () => {
+  const toTranscript = applyModalKeys({ mode: "normal" }, "one two", p(0, 0), ["\x17", "\x17"]);
+  expect(toTranscript.state.activeWindow).toBe("transcript");
+  expect(toTranscript.state.pendingWindowPrefix).toBeUndefined();
+  expect(toTranscript.text).toBe("one two");
+
+  const toPrompt = applyModalKeys(toTranscript.state, "one two", p(0, 0), ["\x17", "w"]);
+  expect(toPrompt.state.activeWindow).toBeUndefined();
+  expect(toPrompt.state.pendingWindowPrefix).toBeUndefined();
+  expect(toPrompt.text).toBe("one two");
+});
+
+test("invalid ctrl+w second key clears the prefix without toggling", () => {
+  const result = applyModalKeys({ mode: "normal" }, "one two", p(0, 0), ["\x17", "x"]);
+  expect(result.state.activeWindow).toBeUndefined();
+  expect(result.state.pendingWindowPrefix).toBeUndefined();
+  expect(result.text).toBe("one two");
+});
+
+test("ctrl+w does not toggle from insert or visual mode", () => {
+  const inserted = applyModalKeys({ mode: "insert" }, "one two", p(0, 7), ["\x17"]);
+  expect(inserted.state.activeWindow).toBeUndefined();
+  expect(inserted.state.pendingWindowPrefix).toBeUndefined();
+
+  const visual = applyModalKeys({ mode: "visual" }, "one two", p(0, 0), ["\x17"]);
+  expect(visual.state.activeWindow).toBeUndefined();
+  expect(visual.state.pendingWindowPrefix).toBeUndefined();
+});
+
+test("transcript window f requests link hints and q returns to the prompt window", () => {
+  const inTranscript = applyModalKeys({ mode: "normal" }, "one two", p(0, 0), ["\x17", "\x17"]);
+  const hinted = applyModalKeys(inTranscript.state, "one two", p(0, 0), ["f"]);
+  expect(hinted.effects).toContainEqual({ type: "showLinkHints" });
+  expect(hinted.state.activeWindow).toBe("transcript");
+
+  const returned = applyModalKeys(hinted.state, "one two", p(0, 0), ["q"]);
+  expect(returned.state.activeWindow).toBeUndefined();
+  expect(returned.text).toBe("one two");
+});
+
+test("transcript window escape and enter return to prompt; ctrl+c returns and delegates", () => {
+  const inTranscript = applyModalKeys({ mode: "normal" }, "one two", p(0, 0), ["\x17", "w"]);
+  expect(
+    applyModalKeys(inTranscript.state, "one two", p(0, 0), ["\x1b"]).state.activeWindow,
+  ).toBeUndefined();
+  expect(
+    applyModalKeys(inTranscript.state, "one two", p(0, 0), ["\r"]).state.activeWindow,
+  ).toBeUndefined();
+
+  const interrupted = applyModalKeys(inTranscript.state, "one two", p(0, 0), ["\x03"]);
+  expect(interrupted.state.activeWindow).toBeUndefined();
+  expect(interrupted.effects).toContainEqual({ type: "delegate", input: "\x03" });
+});
+
+test("transcript window ignores ordinary editing keys", () => {
+  const inTranscript = applyModalKeys({ mode: "normal" }, "one two", p(0, 0), ["\x17", "\x17"]);
+  const result = applyModalKeys(inTranscript.state, "one two", p(0, 0), ["j", "x", "1"]);
+  expect(result.text).toBe("one two");
+  expect(result.state.activeWindow).toBe("transcript");
+});
+
+test("registers survive a window round trip", () => {
+  const result = applyModalKeys({ mode: "normal" }, "one two", p(0, 0), [
+    "y",
+    "y",
+    "\x17",
+    "\x17",
+    "\x17",
+    "w",
+    "p",
+  ]);
+  expect(result.text).toBe("one two\none two");
+  expect(result.state.activeWindow).toBeUndefined();
+});
+
 test("scoped prefixes own visual grammar, macros, marks, and easymotion", () => {
   const visualOptions = resolveVimOptions(undefined, undefined, {
     kind: "success",
