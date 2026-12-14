@@ -29,6 +29,13 @@ describe("generated config reference", () => {
     expect(first).toContain("- Default keys: `` ` ``");
   });
 
+  test("preserves LF and CRLF line endings in the generated guide", () => {
+    const lf = guide.replace(/\r\n/g, "\n");
+    const crlf = lf.replace(/\n/g, "\r\n");
+    expect(renderConfigReference(lf)).toBe(lf);
+    expect(renderConfigReference(crlf)).toBe(crlf);
+  });
+
   test("sorts property and action entries by canonical ID", () => {
     const properties = renderPropertyReference(VIM_CONFIG_PROPERTY_METADATA);
     const actions = renderActionReference(VIM_ACTION_METADATA);

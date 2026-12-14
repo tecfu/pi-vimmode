@@ -261,7 +261,9 @@ function replaceRegion(
   const end = document.indexOf(markers.end);
   if (end < begin + markers.begin.length)
     throw new Error(`Reversed generated markers: ${markers.begin}`);
-  return `${document.slice(0, begin + markers.begin.length)}\n\n${rendered.trim()}\n\n${document.slice(end)}`;
+  const newline = document.match(/\r?\n/)?.[0] ?? "\n";
+  const block = rendered.trim().replace(/\r?\n/g, newline);
+  return `${document.slice(0, begin + markers.begin.length)}${newline}${newline}${block}${newline}${newline}${document.slice(end)}`;
 }
 
 export function replaceGeneratedRegions(
