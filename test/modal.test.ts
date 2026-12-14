@@ -2410,6 +2410,14 @@ test("ctrl+w does not toggle from insert or visual mode", () => {
   expect(visual.state.pendingWindowPrefix).toBeUndefined();
 });
 
+test("gf in normal mode opens link hints from the prompt window", () => {
+  const result = applyModalKeys({ mode: "normal" }, "see https://a.dev/1", p(0, 0), ["g", "f"]);
+  expect(result.effects).toContainEqual({ type: "showLinkHints" });
+  expect(result.text).toBe("see https://a.dev/1");
+  expect(result.state.pending).toBeUndefined();
+  expect(result.state.activeWindow).toBeUndefined();
+});
+
 test("transcript window f requests link hints and q returns to the prompt window", () => {
   const inTranscript = applyModalKeys({ mode: "normal" }, "one two", p(0, 0), ["\x17", "\x17"]);
   const hinted = applyModalKeys(inTranscript.state, "one two", p(0, 0), ["f"]);

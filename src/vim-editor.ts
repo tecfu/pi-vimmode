@@ -63,6 +63,7 @@ import {
 import { appendMessageHistory } from "./modal/inspect.ts";
 import { applyRegisterWrite } from "./modal/registers.ts";
 import { createModalState, resetTransientState } from "./modal/state.ts";
+import { enterTranscriptWindow } from "./modal/transcript-window.ts";
 import { modalStatus } from "./modal/view.ts";
 import { QueueManagerOverlayComponent } from "./queue-manager-overlay.ts";
 import { facadeQueueSource, type QueueManagerSource } from "./queue-manager-source.ts";
@@ -275,6 +276,8 @@ export class VimEditor extends CustomEditor {
   private readonly queueSource?: QueueManagerSource;
   private readonly transcriptLinks?: () => readonly string[];
   private linkHintsOverlay: OverlayHandle | undefined;
+  /** Set when insert-mode Ctrl-W is held back, awaiting w/Ctrl-W or a fallback delete-word. */
+  private pendingInsertWindowKey = false;
 
   constructor(
     tui: TUI,
@@ -410,6 +413,7 @@ export class VimEditor extends CustomEditor {
   }
 
   override handleInput(data: string): void {
+    if (this.handleInsertWindowKey(data)) return;
     const keymap = keymapForOptions(this.options);
     if (
       canFastDelegateInsertInput(this.modalState, data, {
@@ -431,6 +435,42 @@ export class VimEditor extends CustomEditor {
     );
     this.modalState = update.state;
     this.applyEffects(update.effects);
+  }
+
+  /**
+   * Insert-mode `Ctrl-W` is ambiguous: pi binds it to delete-word-backward, and
+   * Vim's window prefix is the same key. Arm the prefix and wait one key: `w` or
+   * `Ctrl-W` switches windows, anything else applies delete-word-backward first
+   * and then handles that key normally, so the pi binding still works.
+   */
+  private handleInsertWindowKey(data: string): boolean {
+    // Only the prompt window defers Ctrl-W; the transcript window owns its own
+    // prefix handling in the engine even while the underlying mode stays insert.
+    if (this.modalState.mode !== "insert" || this.modalState.activeWindow) return false;
+    const isCtrlW = keyMatches(data, "ctrl+w");
+    if (this.pendingInsertWindowKey) {
+      this.pendingInsertWindowKey = false;
+      if (isCtrlW || keyMatches(data, "w")) {
+        this.modalState = enterTranscriptWindow(this.modalState);
+        this.invalidate();
+        return true;
+      }
+      this.delegateDefaultInput("\x17");
+      return false;
+    }
+    if (!isCtrlW || !this.canArmInsertWindowPrefix()) return false;
+    this.pendingInsertWindowKey = true;
+    this.invalidate();
+    return true;
+  }
+
+  private canArmInsertWindowPrefix(): boolean {
+    return (
+      !this.isShowingAutocomplete() &&
+      !this.isMacroReplaying &&
+      !this.modalState.pendingInsertEscape &&
+      !this.modalState.blockInsert
+    );
   }
 
   override render(width: number): string[] {
@@ -455,7 +495,9 @@ export class VimEditor extends CustomEditor {
       cursor: this.getCursor(),
       visualAnchor: this.modalState.visualAnchor,
       width,
-      pending: pendingDisplay(this.modalState.pending) ?? modalPendingDisplay(this.modalState),
+      pending: this.pendingInsertWindowKey
+        ? "^W"
+        : (pendingDisplay(this.modalState.pending) ?? modalPendingDisplay(this.modalState)),
       recordingSlot: this.modalState.recordingSlot,
       queueActive: this.queueMode,
       queueCount: this.queue?.size() ?? 0,

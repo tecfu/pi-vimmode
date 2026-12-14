@@ -32,6 +32,15 @@ function toggleToPrompt(state: ModalState, snapshot: EditorSnapshot): ModalUpdat
   ]);
 }
 
+/**
+ * Enters the transcript window from any mode. Used by the editor's insert-mode
+ * Ctrl-W deferral, where Vim keeps you in insert after `Ctrl-W w`; returning
+ * therefore lands back in insert.
+ */
+export function enterTranscriptWindow(state: ModalState): ModalState {
+  return { ...stripWindowState(clearPending(state)), activeWindow: "transcript" };
+}
+
 function toggleToTranscript(state: ModalState): ModalUpdate {
   const rest = stripWindowState(clearPending(state));
   return invalidate({ ...rest, activeWindow: "transcript" });

@@ -590,6 +590,8 @@ function applyNormalCommandResolution(
 ): ModalUpdate {
   if (result.command === "easymotion")
     return invalidate({ ...state, pending: undefined, pendingEasymotion: { kind: "char" } });
+  if (result.command === "hintLinks")
+    return withEffects(clearPending(state), [{ type: "showLinkHints" }, { type: "invalidate" }]);
   return applyCommand(state, snapshot, options, result.command, result.count);
 }
 

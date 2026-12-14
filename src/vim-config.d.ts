@@ -108,7 +108,8 @@ export type VimCommandAction =
   | "reselectVisual"
   | "easymotion"
   | "toggleQueueMode"
-  | "showQueue";
+  | "showQueue"
+  | "hintLinks";
 export type VimMacroAction = "record" | "play";
 export type VimMarkAction = "set" | "jumpExact" | "jumpLine";
 export type VimInsertAction =

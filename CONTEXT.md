@@ -85,8 +85,12 @@ The pi-vimmode area that addresses the chat output instead of the prompt buffer.
 _Avoid_: Chat mode, output mode, scrollback
 
 **Window prefix**:
-The builtin `Ctrl-W` prefix, recognized in the prompt window's normal mode and in the transcript window. `Ctrl-W Ctrl-W` and `Ctrl-W w` switch windows; any other second key clears the prefix.
+The builtin `Ctrl-W` prefix, recognized in the prompt window (normal mode, and insert mode with a one-key deferral because `Ctrl-W` is also delete-word-backward) and in the transcript window. `Ctrl-W Ctrl-W` and `Ctrl-W w` switch windows; any other second key clears the prefix.
 _Avoid_: Window command, Ctrl-W binding
+
+**Loaded build**:
+The artifact Pi actually resolved for pi-vimmode, which differs between a git install (root `index.ts`) and an npm install (`dist/index.js`). `:vimmode inspect` reports it so a stale install cannot masquerade as a broken feature.
+_Avoid_: Installed version, package version
 
 ## Example dialogue
 

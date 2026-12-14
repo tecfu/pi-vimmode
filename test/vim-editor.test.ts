@@ -1527,6 +1527,44 @@ test("normal search highlights matches while typing and supports configured firs
   expect(editor.getCursor()).toEqual({ line: 0, col: 18 });
 });
 
+test("insert-mode ctrl+w followed by w enters the transcript window", () => {
+  const { editor } = createEditor();
+  editor.setText("alpha beta");
+  expect((editor as unknown as { modalState: ModalState }).modalState.mode).toBe("insert");
+
+  editor.handleInput("\x17");
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBeUndefined();
+  expect(editor.getText()).toBe("alpha beta");
+
+  editor.handleInput("w");
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBe(
+    "transcript",
+  );
+  expect(editor.getText()).toBe("alpha beta");
+
+  editor.handleInput("\x17");
+  editor.handleInput("\x17");
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBeUndefined();
+  expect((editor as unknown as { modalState: ModalState }).modalState.mode).toBe("insert");
+});
+
+test("insert-mode ctrl+w followed by another key still deletes the previous word", () => {
+  const { editor } = createEditor();
+  editor.setText("alpha beta");
+  editor.handleInput("\x17");
+  editor.handleInput("x");
+  expect(editor.getText()).toBe("alpha x");
+});
+
+test("a lone insert-mode ctrl+w deletes the previous word when the next key is escape", () => {
+  const { editor } = createEditor();
+  editor.setText("alpha beta");
+  editor.handleInput("\x17");
+  editor.handleInput("\x1b");
+  expect(editor.getText()).toBe("alpha ");
+  expect((editor as unknown as { modalState: ModalState }).modalState.mode).toBe("normal");
+});
+
 test("transcript window f opens labeled link hints that open and yank the URL", () => {
   const opened: string[] = [];
   setLinkOpenerForTesting((url) => opened.push(url));

@@ -418,14 +418,18 @@ Labels are render-only substitutions over unchanged prompt cells. Escape, invali
 
 ## Windows and transcript link hints
 
-pi-vimmode has two windows, switched Vim-style with the builtin `Ctrl-W` prefix: `Ctrl-W Ctrl-W` and `Ctrl-W w` toggle between the prompt window and the transcript window. Any other key after `Ctrl-W` clears the prefix. Switching is available from normal mode in the prompt window (not insert or visual mode — insert-mode `Ctrl-W` keeps its delete-word-backward meaning) and from the transcript window. The status row shows `CHAT` while the transcript window is active, and the prompt buffer, cursor, and registers are preserved untouched across a switch. Submitting or resetting (for example `Ctrl-C`) always returns to the prompt window.
+pi-vimmode has two windows, switched Vim-style with the builtin `Ctrl-W` prefix: `Ctrl-W Ctrl-W` and `Ctrl-W w` toggle between the prompt window and the transcript window. From insert mode the prefix is deferred by one key: `Ctrl-W` followed by `w` or `Ctrl-W` switches windows, while any other key first deletes the previous word (pi's `Ctrl-W` binding) and then applies that key, so nothing that worked before is lost. Any other key after `Ctrl-W` clears the prefix. Switching is available from normal mode in the prompt window (not insert or visual mode — insert-mode `Ctrl-W` keeps its delete-word-backward meaning) and from the transcript window. The status row shows `CHAT` while the transcript window is active, and the prompt buffer, cursor, and registers are preserved untouched across a switch. Submitting or resetting (for example `Ctrl-C`) always returns to the prompt window.
 
 Keys take their meaning from the active window:
 
-- Prompt window: `f` is line-local character search, as before.
+- Prompt window: `f` is line-local character search, as before, and `gf` opens the links directly.
 - Transcript window: `f` opens labeled link hints for the chat output. Links come from the session transcript (assistant text and tool results) plus any URLs still in the prompt buffer, in transcript order, deduplicated. Press a label — or move with `j`/`k`/arrows and `Enter` — to open the URL in the platform browser and yank it into the unnamed register and the system clipboard; selecting also returns to the prompt window. `Esc` closes the hints; `q`, `Esc`, or `Enter` in the transcript window return to the prompt window.
 
+`gf` opens the same hints from normal mode without switching windows, which is the discoverable path when you have not used the window prefix yet.
+
 Labels use the same `a`-`zA`-`Z` pool as EasyMotion (at most 52 links; any beyond that are reported as not shown). Because pi-vimmode cannot repaint Pi's transcript rendering, hints are presented in an overlay list rather than in place on the transcript.
+
+Confirm which build is actually loaded with `:vimmode inspect`: it names the loaded entry (`git` installs load root `index.ts`, npm installs load `dist/index.js`), that file's timestamp and size, and the feature flags this build proves are present (`features=windows,link-hints`). A stale install is otherwise indistinguishable from a feature that does not work.
 
 In fullscreen terminals Pi already handles its own viewport keys (page up/down, Ctrl-Home/End) before the editor sees them, in either window. There is no extension-side transcript scrolling: other keys in the transcript window are no-ops for now.
 

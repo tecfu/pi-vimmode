@@ -149,6 +149,7 @@ export const KEYMAP_COMMAND_DESCRIPTORS = {
   easymotion: { defaults: [] },
   toggleQueueMode: { defaults: ["gz"] },
   showQueue: { defaults: ["gj"] },
+  hintLinks: { defaults: ["gf"] },
 } as const satisfies Record<VimCommandAction, CommandDescriptor>;
 
 export function deriveActionKeys<T extends Record<string, KeymapDescriptor>>(

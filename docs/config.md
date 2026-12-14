@@ -619,6 +619,16 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Default keys: `f`
 - Compatibility aliases: none
 
+#### `command.hintLinks`
+
+<a id="config-action-command-hintLinks"></a>
+
+- Canonical factory: `vim.action.command.hintLinks()`
+- Supported mapping scopes: `normal`
+- Arguments: none
+- Default keys: `gf`
+- Compatibility aliases: none
+
 #### `command.incrementNumber`
 
 <a id="config-action-command-incrementNumber"></a>
