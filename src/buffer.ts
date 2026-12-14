@@ -1681,12 +1681,13 @@ export function findSearchMatchWithMatcher(
   cursor: Position,
   matcher: SearchMatcher,
   direction: SearchDirection = "forward",
+  options?: { inclusive?: boolean },
 ): SearchMatch | undefined {
   if (matcher.query.length === 0 || matcher.query.includes("\n")) return undefined;
   if (matcher.mode === "literal")
-    return findLiteralSearchMatch(text, cursor, matcher.query, direction);
+    return findLiteralSearchMatch(text, cursor, matcher.query, direction, options?.inclusive);
   if (text.length > REGEX_SEARCH_SUBJECT_MAX_LENGTH) return undefined;
-  return findRegexSearchMatch(text, cursor, matcher.regex, direction);
+  return findRegexSearchMatch(text, cursor, matcher.regex, direction, options?.inclusive);
 }
 
 function findLiteralSearchMatch(
@@ -1694,10 +1695,11 @@ function findLiteralSearchMatch(
   cursor: Position,
   query: string,
   direction: SearchDirection,
+  inclusive?: boolean,
 ): SearchMatch | undefined {
   const start = positionToOffset(text, cursor);
   if (direction === "forward") {
-    const later = text.indexOf(query, Math.min(text.length, start + 1));
+    const later = text.indexOf(query, Math.min(text.length, inclusive ? start : start + 1));
     if (later >= 0) return { position: offsetToPosition(text, later), length: query.length };
     const wrapped = text.indexOf(query, 0);
     return wrapped >= 0
@@ -1705,7 +1707,8 @@ function findLiteralSearchMatch(
       : undefined;
   }
 
-  const earlier = start > 0 ? text.lastIndexOf(query, start - 1) : -1;
+  const earlier =
+    start > 0 || inclusive ? text.lastIndexOf(query, inclusive ? start : start - 1) : -1;
   if (earlier >= 0) return { position: offsetToPosition(text, earlier), length: query.length };
   const wrapped = text.lastIndexOf(query);
   return wrapped >= 0
@@ -1733,14 +1736,17 @@ function findRegexSearchMatch(
   cursor: Position,
   regex: RegExp,
   direction: SearchDirection,
+  inclusive?: boolean,
 ): SearchMatch | undefined {
   const matches = regexMatches(text, regex);
   if (!matches || matches.length === 0) return undefined;
   const start = positionToOffset(text, cursor);
   const found =
     direction === "forward"
-      ? (matches.find((match) => match.offset > start) ?? matches[0])
-      : (matches.findLast((match) => match.offset < start) ?? matches.at(-1));
+      ? (matches.find((match) => (inclusive ? match.offset >= start : match.offset > start)) ??
+        matches[0])
+      : (matches.findLast((match) => (inclusive ? match.offset <= start : match.offset < start)) ??
+        matches.at(-1));
   return found
     ? { position: offsetToPosition(text, found.offset), length: found.length }
     : undefined;

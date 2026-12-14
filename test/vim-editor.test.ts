@@ -8,12 +8,14 @@ import { setClipboardTextReaderForTesting } from "../src/clipboard.ts";
 import {
   createVimConfigPlan,
   DEFAULT_VIM_OPTIONS,
+  DEFAULT_VIM_SEARCH,
   resolveVimOptions,
   type VimConfigPlan,
   type VimRuntimeConfiguration,
 } from "../src/config.ts";
 import { PromptQueue, type PromptQueueFacade } from "../src/prompt-queue.ts";
 import { SEARCH_CURRENT_START, SEARCH_START } from "../src/render.ts";
+import { setLinkOpenerForTesting } from "../src/transcript-links.ts";
 import { fitStatusBorder, VimEditor } from "../src/vim-editor.ts";
 
 function ctrlVVisualBlockOptions(startMode: "insert" | "normal" = "insert") {
@@ -139,6 +141,7 @@ function createEditor(
     onQueueMessage?: (text: string) => void;
     onQueueModeChange?: (active: boolean) => void;
     queue?: PromptQueueFacade;
+    transcriptLinks?: () => readonly string[];
   },
 ) {
   const tuiState = createEditorTui(initialHardwareCursorVisible, terminalSize);
@@ -1475,14 +1478,16 @@ test("normal mode searches prompt text and repeats matches", () => {
   const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
   editor.setText("one two one");
   typeKeys(editor, ["g", "g", "/", "o", "n", "e", "\r"]);
-  expectEditorState(editor, { text: "one two one", cursor: { line: 0, col: 0 }, mode: "normal" });
+  // Enter completes from the cursor in the search direction: the next
+  // match after the one at col 0.
+  expectEditorState(editor, { text: "one two one", cursor: { line: 0, col: 8 }, mode: "normal" });
   expect(editor.render(20).join("\n")).toContain(SEARCH_CURRENT_START);
   expect(editor.render(20).join("\n")).toContain(SEARCH_START);
 
   editor.handleInput("n");
-  expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
-  editor.handleInput("p");
   expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
+  editor.handleInput("N");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
   editor.handleInput("shift+enter");
   expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
 });
@@ -1492,6 +1497,7 @@ test("normal search highlights matches while typing and supports configured firs
     ...DEFAULT_VIM_OPTIONS,
     startMode: "normal",
     search: {
+      ...DEFAULT_VIM_SEARCH,
       firstMatchKey: "ctrl+f",
       lastMatchKey: "ctrl+b",
       nextMatchKey: "]",
@@ -1503,11 +1509,13 @@ test("normal search highlights matches while typing and supports configured firs
   editor.setText("one two one three one");
   typeKeys(editor, ["g", "g", "/", "o", "n", "e"]);
 
-  expect(editor.render(40).join("\n")).toContain("\x1b[41mone");
+  // Search styling is per-cell (each cell carries its own reset), so the
+  // match at the cursor appears as a styled first cell, not contiguous text.
+  expect(editor.render(40).join("\n")).toContain("\x1b[41mo");
 
   editor.handleInput("ctrl+f");
   expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
-  expect(editor.render(40).join("\n")).toContain("\x1b[97;41mone");
+  expect(editor.render(40).join("\n")).toContain("\x1b[97;41mo");
 
   editor.handleInput("]");
   expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
@@ -1516,7 +1524,97 @@ test("normal search highlights matches while typing and supports configured firs
   expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
 
   editor.handleInput("ctrl+b");
-  expect(editor.getCursor()).toEqual({ line: 0, col: 16 });
+  expect(editor.getCursor()).toEqual({ line: 0, col: 18 });
+});
+
+test("insert-mode ctrl+w followed by w enters the transcript window", () => {
+  const { editor } = createEditor();
+  editor.setText("alpha beta");
+  expect((editor as unknown as { modalState: ModalState }).modalState.mode).toBe("insert");
+
+  editor.handleInput("\x17");
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBeUndefined();
+  expect(editor.getText()).toBe("alpha beta");
+
+  editor.handleInput("w");
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBe(
+    "transcript",
+  );
+  expect(editor.getText()).toBe("alpha beta");
+
+  editor.handleInput("\x17");
+  editor.handleInput("\x17");
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBeUndefined();
+  expect((editor as unknown as { modalState: ModalState }).modalState.mode).toBe("insert");
+});
+
+test("insert-mode ctrl+w followed by another key still deletes the previous word", () => {
+  const { editor } = createEditor();
+  editor.setText("alpha beta");
+  editor.handleInput("\x17");
+  editor.handleInput("x");
+  expect(editor.getText()).toBe("alpha x");
+});
+
+test("a lone insert-mode ctrl+w deletes the previous word when the next key is escape", () => {
+  const { editor } = createEditor();
+  editor.setText("alpha beta");
+  editor.handleInput("\x17");
+  editor.handleInput("\x1b");
+  expect(editor.getText()).toBe("alpha ");
+  expect((editor as unknown as { modalState: ModalState }).modalState.mode).toBe("normal");
+});
+
+test("transcript window f opens labeled link hints that open and yank the URL", () => {
+  const opened: string[] = [];
+  setLinkOpenerForTesting((url) => opened.push(url));
+  const { editor, overlays } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => ["https://a.dev/1", "https://b.dev/2"] },
+  );
+  editor.setText("hello");
+
+  editor.handleInput("\x17");
+  editor.handleInput("\x17");
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBe(
+    "transcript",
+  );
+  expect(editor.render(40).join("\n")).toContain("CHAT");
+
+  editor.handleInput("f");
+  expect(overlays).toHaveLength(1);
+  const component = overlays[0]!.component as unknown as { handleInput(data: string): void };
+  expect(component).toBeDefined();
+
+  component.handleInput("b");
+  expect(opened).toEqual(["https://b.dev/2"]);
+  expect(overlays[0]!.hidden).toBe(true);
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBeUndefined();
+
+  editor.handleInput("p");
+  expect(editor.getText()).toBe("hellohttps://b.dev/2");
+});
+
+test("transcript window f without links reports instead of opening an overlay", () => {
+  const { editor, overlays } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => [] },
+  );
+  editor.setText("hello");
+  editor.handleInput("\x17");
+  editor.handleInput("w");
+  editor.handleInput("f");
+  expect(overlays).toHaveLength(0);
+  expect((editor as unknown as { modalState: ModalState }).modalState.exMessage).toEqual({
+    kind: "info",
+    text: "No links found in the transcript",
+  });
 });
 
 test("search highlight rendering can be disabled", () => {
@@ -1524,16 +1622,13 @@ test("search highlight rendering can be disabled", () => {
     ...DEFAULT_VIM_OPTIONS,
     startMode: "normal",
     search: {
+      ...DEFAULT_VIM_SEARCH,
       highlight: false,
-      highlightCurrent: true,
-      clearOnCancel: true,
-      clearOnInsert: true,
-      maxHighlights: 200,
     },
   });
   editor.setText("one two one");
   typeKeys(editor, ["g", "g", "/", "o", "n", "e", "\r"]);
-  expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
+  expect(editor.getCursor()).toEqual({ line: 0, col: 8 });
   expect(editor.render(20).join("\n")).not.toContain(SEARCH_START);
 });
 
@@ -2606,7 +2701,10 @@ test("handles zero and narrow widths without overflow", () => {
   }
 });
 
-afterEach(() => setClipboardTextReaderForTesting(undefined));
+afterEach(() => {
+  setClipboardTextReaderForTesting(undefined);
+  setLinkOpenerForTesting(undefined);
+});
 
 test("clipboard register command updates modal state without breaking editor effects", () => {
   const { editor } = createEditor();

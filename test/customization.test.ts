@@ -27,7 +27,7 @@ describe("vim customization helpers", () => {
   });
 
   test("formats keymap entries from resolved bindings", () => {
-    expect(keymapMessage(keymap)).toBe("keymap: 93 entries; :keymap <action>");
+    expect(keymapMessage(keymap)).toBe("keymap: 94 entries; :keymap <action>");
     expect(keymapMessage(keymap, "redo")).toContain("command.redo ctrl+r");
     expect(keymapMessage(keymap, "toggleQueueMode")).toContain("command.toggleQueueMode gz");
     expect(keymapMessage(keymap, "showQueue")).toContain("command.showQueue gj");

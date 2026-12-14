@@ -34,8 +34,8 @@ export type SearchHighlightRenderInput = {
   ranges?: TextRange[];
   highlightCurrent: boolean;
   maxHighlights: number;
-  highlightColor: string;
-  currentHighlightColor: string;
+  highlightColor?: string;
+  currentHighlightColor?: string;
 };
 
 export type EasymotionRenderInput = {
@@ -279,8 +279,21 @@ function renderLayoutCell(
     easymotionTarget && options.easymotion
       ? fitEasymotionLabel(easymotionTarget.label, cellWidth)
       : cell;
+  const searchStyle = searchRangeAt(options, chunk.lineIndex, cellStart);
+  const searchStyledCell =
+    searchStyle === "current"
+      ? styleCurrentSearch(
+          displayCell,
+          options.search?.currentHighlightColor ?? SEARCH_CURRENT_START,
+        )
+      : searchStyle === "other"
+        ? styleSearch(displayCell, options.search?.highlightColor ?? SEARCH_START)
+        : displayCell;
   if (options.cursor.line === chunk.lineIndex && options.cursor.col === cellStart) {
-    return { text: marker + renderCursorCell(displayCell, options.cursorStyle), cursor: true };
+    return {
+      text: marker + renderCursorCell(searchStyledCell, options.cursorStyle),
+      cursor: true,
+    };
   }
   if (
     isSelectedCell(
@@ -297,14 +310,7 @@ function renderLayoutCell(
   if (easymotionTarget && options.easymotion) {
     return { text: options.easymotion.labelColor + displayCell + ANSI_RESET, cursor: false };
   }
-  const searchStyle = searchRangeAt(options, chunk.lineIndex, cellStart);
-  const text =
-    searchStyle === "current"
-      ? styleCurrentSearch(cell, options.search?.currentHighlightColor ?? SEARCH_CURRENT_START)
-      : searchStyle === "other"
-        ? styleSearch(cell, options.search?.highlightColor ?? SEARCH_START)
-        : cell;
-  return { text, cursor: false };
+  return { text: searchStyledCell, cursor: false };
 }
 
 function renderLayoutLine(

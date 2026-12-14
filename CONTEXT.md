@@ -74,6 +74,24 @@ _Avoid_: Shutdown cleanup, exit cleanup
 pi-vimmode teardown while Pi is exiting. It leaves final hardware cursor visibility to Pi while resetting pi-vimmode's cursor shape.
 _Avoid_: Runtime cleanup, session shutdown cleanup
 
+### Windows
+
+**Prompt window**:
+The pi-vimmode area that edits the prompt buffer. It is the active window unless the transcript window is active. Keys keep their prompt-meaning here: `f` is line-local character search.
+_Avoid_: Editor focus, insert area
+
+**Transcript window**:
+The pi-vimmode area that addresses the chat output instead of the prompt buffer. It is a virtual window: the prompt editor keeps Pi's focus, and pi-vimmode routes keys there. The prompt buffer and cursor are preserved untouched while it is active. Keys take their transcript meaning: `f` requests link hints.
+_Avoid_: Chat mode, output mode, scrollback
+
+**Window prefix**:
+The builtin `Ctrl-W` prefix, recognized in the prompt window (normal mode, and insert mode with a one-key deferral because `Ctrl-W` is also delete-word-backward) and in the transcript window. `Ctrl-W Ctrl-W` and `Ctrl-W w` switch windows; any other second key clears the prefix.
+_Avoid_: Window command, Ctrl-W binding
+
+**Loaded build**:
+The artifact Pi actually resolved for pi-vimmode, which differs between a git install (root `index.ts`) and an npm install (`dist/index.js`). `:vimmode inspect` reports it so a stale install cannot masquerade as a broken feature.
+_Avoid_: Installed version, package version
+
 ## Example dialogue
 
 Developer: “Should this hardening change add search?”

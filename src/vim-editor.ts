@@ -53,6 +53,7 @@ import {
   READ_ONLY_POPUP_MIN_WIDTH,
   ReadOnlyPopupOverlayComponent,
 } from "./keybinding-discovery-overlay.ts";
+import { LinkHintsOverlayComponent } from "./link-hints-overlay.ts";
 import { keyMatches } from "./modal/core.ts";
 import {
   canFastDelegateInsertInput,
@@ -60,9 +61,12 @@ import {
   modalPendingDisplay,
 } from "./modal/engine.ts";
 import { appendMessageHistory } from "./modal/inspect.ts";
+import { applyRegisterWrite } from "./modal/registers.ts";
 import { createModalState, resetTransientState } from "./modal/state.ts";
+import { enterTranscriptWindow } from "./modal/transcript-window.ts";
 import { modalStatus } from "./modal/view.ts";
 import { QueueManagerOverlayComponent } from "./queue-manager-overlay.ts";
+import { facadeQueueSource, type QueueManagerSource } from "./queue-manager-source.ts";
 import {
   cursorShapeEscape,
   renderPromptEditor,
@@ -70,6 +74,7 @@ import {
   RESET_CURSOR_SHAPE,
   restyleCursorMarker,
 } from "./render.ts";
+import { extractLinksFromText, mergeLinkLists, openExternalLink } from "./transcript-links.ts";
 
 const KEY = {
   left: "\x1b[D",
@@ -238,6 +243,10 @@ export type VimEditorOptions = {
   onQueueMessage?: (text: string) => void;
   /** Live view of the prompts queue mode holds, for the manager overlay. */
   queue?: PromptQueueFacade;
+  /** The same queue plus the other sessions' queue files, when there is a store to read. */
+  queueSource?: QueueManagerSource;
+  /** URLs found in the chat transcript, for transcript-window link hints. */
+  transcriptLinks?: () => readonly string[];
 };
 
 export type ResetTerminalCursorStyleOptions = {
@@ -264,6 +273,11 @@ export class VimEditor extends CustomEditor {
   private readonly onQueueModeChange?: (active: boolean) => void;
   private readonly onQueueMessage?: (text: string) => void;
   private readonly queue?: PromptQueueFacade;
+  private readonly queueSource?: QueueManagerSource;
+  private readonly transcriptLinks?: () => readonly string[];
+  private linkHintsOverlay: OverlayHandle | undefined;
+  /** Set when insert-mode Ctrl-W is held back, awaiting w/Ctrl-W or a fallback delete-word. */
+  private pendingInsertWindowKey = false;
 
   constructor(
     tui: TUI,
@@ -283,6 +297,8 @@ export class VimEditor extends CustomEditor {
     this.onQueueModeChange = vimOptions?.onQueueModeChange;
     this.onQueueMessage = vimOptions?.onQueueMessage;
     this.queue = vimOptions?.queue;
+    this.queueSource = vimOptions?.queueSource;
+    this.transcriptLinks = vimOptions?.transcriptLinks;
     this.modalState = createModalState(this.options.startMode);
     this.originalHardwareCursorVisible = this.getHardwareCursorVisibility();
     this.applyTerminalCursorStyle(cursorStyleForMode(this.options, this.modalState.mode));
@@ -397,6 +413,7 @@ export class VimEditor extends CustomEditor {
   }
 
   override handleInput(data: string): void {
+    if (this.handleInsertWindowKey(data)) return;
     const keymap = keymapForOptions(this.options);
     if (
       canFastDelegateInsertInput(this.modalState, data, {
@@ -418,6 +435,42 @@ export class VimEditor extends CustomEditor {
     );
     this.modalState = update.state;
     this.applyEffects(update.effects);
+  }
+
+  /**
+   * Insert-mode `Ctrl-W` is ambiguous: pi binds it to delete-word-backward, and
+   * Vim's window prefix is the same key. Arm the prefix and wait one key: `w` or
+   * `Ctrl-W` switches windows, anything else applies delete-word-backward first
+   * and then handles that key normally, so the pi binding still works.
+   */
+  private handleInsertWindowKey(data: string): boolean {
+    // Only the prompt window defers Ctrl-W; the transcript window owns its own
+    // prefix handling in the engine even while the underlying mode stays insert.
+    if (this.modalState.mode !== "insert" || this.modalState.activeWindow) return false;
+    const isCtrlW = keyMatches(data, "ctrl+w");
+    if (this.pendingInsertWindowKey) {
+      this.pendingInsertWindowKey = false;
+      if (isCtrlW || keyMatches(data, "w")) {
+        this.modalState = enterTranscriptWindow(this.modalState);
+        this.invalidate();
+        return true;
+      }
+      this.delegateDefaultInput("\x17");
+      return false;
+    }
+    if (!isCtrlW || !this.canArmInsertWindowPrefix()) return false;
+    this.pendingInsertWindowKey = true;
+    this.invalidate();
+    return true;
+  }
+
+  private canArmInsertWindowPrefix(): boolean {
+    return (
+      !this.isShowingAutocomplete() &&
+      !this.isMacroReplaying &&
+      !this.modalState.pendingInsertEscape &&
+      !this.modalState.blockInsert
+    );
   }
 
   override render(width: number): string[] {
@@ -442,11 +495,14 @@ export class VimEditor extends CustomEditor {
       cursor: this.getCursor(),
       visualAnchor: this.modalState.visualAnchor,
       width,
-      pending: pendingDisplay(this.modalState.pending) ?? modalPendingDisplay(this.modalState),
+      pending: this.pendingInsertWindowKey
+        ? "^W"
+        : (pendingDisplay(this.modalState.pending) ?? modalPendingDisplay(this.modalState)),
       recordingSlot: this.modalState.recordingSlot,
       queueActive: this.queueMode,
       queueCount: this.queue?.size() ?? 0,
       ui: uiForOptions(this.options),
+      window: this.modalState.activeWindow,
     });
     const statusLine = fitStatusBorder(status.left, status.right, width, this.borderColor);
     if (this.isShowingAutocomplete()) lines.push(statusLine);
@@ -662,6 +718,9 @@ export class VimEditor extends CustomEditor {
       case "openQueueManager":
         this.openQueueManager();
         return;
+      case "showLinkHints":
+        this.openLinkHints();
+        return;
       case "toggleQueueMode":
         this.toggleQueueModeFromKey();
         return;
@@ -736,6 +795,63 @@ export class VimEditor extends CustomEditor {
     return plan;
   }
 
+  private openLinkHints(): void {
+    this.linkHintsOverlay?.hide();
+    this.linkHintsOverlay = undefined;
+    const urls = mergeLinkLists(
+      this.transcriptLinks?.() ?? [],
+      extractLinksFromText(this.getText()),
+    );
+    const termWidth = this.terminalColumns();
+    const termHeight = this.terminalRows();
+    if (urls.length === 0 || !canShowReadOnlyPopup(termWidth, termHeight)) {
+      this.modalState = {
+        ...this.modalState,
+        exMessage: {
+          kind: "info",
+          text:
+            urls.length === 0
+              ? "No links found in the transcript"
+              : "Link hints unavailable: terminal too small",
+        },
+      };
+      this.invalidate();
+      return;
+    }
+    let handle: OverlayHandle | undefined;
+    const component = new LinkHintsOverlayComponent(this.tui, urls, this.overlayTheme, {
+      onSelect: (url) => {
+        handle?.hide();
+        if (this.linkHintsOverlay === handle) this.linkHintsOverlay = undefined;
+        this.applyLinkSelection(url);
+      },
+      onClose: () => {
+        handle?.hide();
+        if (this.linkHintsOverlay === handle) this.linkHintsOverlay = undefined;
+        this.tui.requestRender();
+      },
+    });
+    handle = this.tui.showOverlay(component, {
+      anchor: "center",
+      width: "90%",
+      minWidth: READ_ONLY_POPUP_MIN_WIDTH,
+      maxHeight: "90%",
+      margin: 2,
+      visible: (width, height) => canShowReadOnlyPopup(width, height),
+    });
+    this.linkHintsOverlay = handle;
+    this.invalidate();
+  }
+
+  private applyLinkSelection(url: string): void {
+    const written = applyRegisterWrite(this.modalState, { type: "char", text: url });
+    const { activeWindow: _window, pendingWindowPrefix: _prefix, ...promptState } = written.state;
+    this.modalState = promptState;
+    this.copyClipboard(url);
+    openExternalLink(url);
+    this.invalidate();
+  }
+
   private openQueueManager(): void {
     this.queueOverlay?.hide();
     this.queueOverlay = undefined;
@@ -758,11 +874,16 @@ export class VimEditor extends CustomEditor {
     }
 
     let handle: OverlayHandle | undefined;
-    const component = new QueueManagerOverlayComponent(this.tui, queue, this.overlayTheme, () => {
-      handle?.hide();
-      if (this.queueOverlay === handle) this.queueOverlay = undefined;
-      this.tui.requestRender();
-    });
+    const component = new QueueManagerOverlayComponent(
+      this.tui,
+      this.queueSource ?? facadeQueueSource(queue),
+      this.overlayTheme,
+      () => {
+        handle?.hide();
+        if (this.queueOverlay === handle) this.queueOverlay = undefined;
+        this.tui.requestRender();
+      },
+    );
     handle = this.tui.showOverlay(component, {
       anchor: "center",
       width: "90%",

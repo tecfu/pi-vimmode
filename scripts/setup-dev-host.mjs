@@ -28,10 +28,7 @@ const hostDir = path.join(root, "test", "host");
 const hostManifest = path.join(hostDir, "package.json");
 // Subpath-free specifiers the source imports; each is linked to the host's copy
 // so exactly one version of the host tree is ever loaded.
-const SPECIFIERS = [
-  "@earendil-works/pi-coding-agent",
-  "@earendil-works/pi-tui",
-];
+const SPECIFIERS = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 const BIN_NAME = "pi";
 
 function readJson(file) {
@@ -65,7 +62,9 @@ function installHost() {
     );
   }
   const args =
-    pm === "bun" ? ["install", "--cwd", hostDir] : ["install", "--prefix", hostDir, "--no-audit", "--no-fund"];
+    pm === "bun"
+      ? ["install", "--cwd", hostDir]
+      : ["install", "--prefix", hostDir, "--no-audit", "--no-fund"];
   execFileSync(pm, args, { stdio: "inherit", cwd: root });
   return { action: have ? "updated" : "installed", version: installedHostVersion() };
 }
@@ -87,12 +86,17 @@ function which(cmd) {
 function link(specifier) {
   const target = path.join(hostDir, "node_modules", specifier);
   if (!fs.existsSync(target)) {
-    throw new Error(`setup-dev-host: ${specifier} is missing from the pinned host tree (${target}).`);
+    throw new Error(
+      `setup-dev-host: ${specifier} is missing from the pinned host tree (${target}).`,
+    );
   }
   const linkPath = path.join(root, "node_modules", specifier);
   fs.mkdirSync(path.dirname(linkPath), { recursive: true });
   const stats = fs.lstatSync(linkPath, { throwIfNoEntry: false });
-  if (stats?.isSymbolicLink() && path.resolve(path.dirname(linkPath), fs.readlinkSync(linkPath)) === target) {
+  if (
+    stats?.isSymbolicLink() &&
+    path.resolve(path.dirname(linkPath), fs.readlinkSync(linkPath)) === target
+  ) {
     return "already linked";
   }
   if (stats) {

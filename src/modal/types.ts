@@ -199,6 +199,10 @@ export type ModalState = {
         kind: "highlight";
         targets: EasymotionTarget[];
       };
+  /** Absent means the prompt window is active; "transcript" means keys go to the transcript window. */
+  activeWindow?: "transcript";
+  /** True after Ctrl-W in the prompt or transcript window, awaiting the window key. */
+  pendingWindowPrefix?: boolean;
 };
 
 export type FastInsertDelegateContext = {
@@ -242,6 +246,7 @@ export type ModalEffect =
   | { type: "terminalCursor"; style: CursorStyle }
   | { type: "toggleQueueMode" }
   | { type: "openQueueManager" }
+  | { type: "showLinkHints" }
   | { type: "shutdown" };
 
 export type ModalUpdate = {

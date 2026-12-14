@@ -203,7 +203,7 @@ export function runtimeHelpEntries(
 export function runtimeHelpMessage(topic: string | undefined, context: RuntimeHelpContext): string {
   const query = topic?.trim();
   if (!query) {
-    return "help: :help <topic>, :features [query], :keybindings [query], :vimmode inspect, :messages, :actions, :keymap, :mapcheck, :vimdoctor";
+    return `help: :help <topic>, :features [query], :keybindings [query], :vimmode inspect (:vimmode inspect names the loaded build), :messages, :actions, :keymap, :mapcheck, :vimdoctor`;
   }
   const wantsDiagnosticActions = ["actions", "action", "diagnostics", "diagnostic"].includes(
     query.toLowerCase(),

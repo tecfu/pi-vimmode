@@ -128,9 +128,12 @@ function completeResolvedSearch(
   matcher: { mode: "literal"; query: string } | { mode: "regex"; query: string; regex: RegExp },
   direction: "forward" | "backward",
   cursor: EditorSnapshot["cursor"] = snapshot.cursor,
+  inclusive = false,
 ): ModalUpdate {
   const baseState = clearPending(state);
-  const target = findSearchMatchWithMatcher(snapshot.text, cursor, matcher, direction);
+  const target = findSearchMatchWithMatcher(snapshot.text, cursor, matcher, direction, {
+    inclusive,
+  });
   if (!target) return invalidate(baseState);
   const searchState = { query, direction, matcherMode };
   const searchHistory = addSearchHistory(state.searchHistory, { query, matcherMode });
@@ -166,6 +169,7 @@ function completeSearch(
   options: ModalOptions,
   search: PendingSearchTarget,
   cursor: EditorSnapshot["cursor"] = snapshot.cursor,
+  inclusive = false,
 ): ModalUpdate {
   const resolved = resolveSearchQuery(search.query, state.lastSearch);
   const baseState = clearPending(state);
@@ -178,6 +182,7 @@ function completeSearch(
     cursor,
     resolved.value.matcher,
     search.direction,
+    { inclusive },
   );
   if (!target) return invalidate(baseState);
 
@@ -216,6 +221,7 @@ function completeSearch(
     resolved.value.matcher,
     search.direction,
     cursor,
+    inclusive,
   );
 }
 
@@ -241,6 +247,44 @@ export function repeatSearch(
     snapshot.cursor,
     resolved.value.matcher,
     direction,
+  );
+  if (!target) return invalidate(clearCommandPending(state));
+  return withEffects(
+    withSearchHighlight(
+      clearCommandPending(state),
+      options,
+      state.lastSearch.query,
+      target.position,
+    ),
+    [{ type: "restoreCursor", position: target.position }, { type: "invalidate" }],
+  );
+}
+
+export function jumpToSearchEdgeMatch(
+  state: ModalState,
+  snapshot: EditorSnapshot,
+  options: ModalOptions,
+  edge: "first" | "last",
+): ModalUpdate {
+  if (!state.lastSearch) return invalidate(clearCommandPending(state));
+  const resolved = resolveSearchQuery(
+    state.lastSearch.matcherMode === "regex"
+      ? `\\r${state.lastSearch.query}`
+      : state.lastSearch.query,
+    state.lastSearch,
+  );
+  if (!resolved.ok || !resolved.value) return invalidate(clearCommandPending(state));
+  const lastLine = Math.max(0, snapshot.lines.length - 1);
+  const edgeCursor =
+    edge === "first"
+      ? { line: 0, col: 0 }
+      : { line: lastLine, col: snapshot.lines[lastLine]?.length ?? 0 };
+  const target = findSearchMatchWithMatcher(
+    snapshot.text,
+    edgeCursor,
+    resolved.value.matcher,
+    edge === "first" ? "forward" : "backward",
+    { inclusive: true },
   );
   if (!target) return invalidate(clearCommandPending(state));
   return withEffects(
@@ -293,6 +337,45 @@ function navigateSearchHistory(
   };
 }
 
+function completePendingSearchByKey(
+  state: ModalState,
+  snapshot: EditorSnapshot,
+  options: ModalOptions,
+  data: string,
+  search: PendingSearchTarget,
+): ModalUpdate | undefined {
+  // Enter always completes in the pending search's direction from the
+  // cursor (Vim semantics); the configured first/last keys are explicit
+  // edge jumps and must not replace it. Checking Enter first also keeps a
+  // legacy firstMatchKey of "enter" from hijacking completion.
+  if (keyMatches(data, "enter") || keyMatches(data, "return")) {
+    return completeSearch(state, snapshot, options, search);
+  }
+  const searchOptions = searchForOptions(options);
+  if (keyMatches(data, searchOptions.firstMatchKey)) {
+    return completeSearch(
+      state,
+      snapshot,
+      options,
+      { ...search, direction: "forward" },
+      { line: 0, col: 0 },
+      true,
+    );
+  }
+  if (keyMatches(data, searchOptions.lastMatchKey)) {
+    const lastLine = Math.max(0, snapshot.lines.length - 1);
+    return completeSearch(
+      state,
+      snapshot,
+      options,
+      { ...search, direction: "backward" },
+      { line: lastLine, col: snapshot.lines[lastLine]?.length ?? 0 },
+      true,
+    );
+  }
+  return undefined;
+}
+
 export function handlePendingSearchInput(
   state: ModalState,
   snapshot: EditorSnapshot,
@@ -309,26 +392,8 @@ export function handlePendingSearchInput(
   }
   if (keyMatches(data, "ctrl+c") || keyMatches(data, "ctrl+g"))
     return resetAndDelegate(state, options, data);
-  const searchOptions = searchForOptions(options);
-  if (keyMatches(data, searchOptions.firstMatchKey)) {
-    return completeSearch(
-      state,
-      snapshot,
-      options,
-      { ...search, direction: "forward" },
-      { line: 0, col: 0 },
-    );
-  }
-  if (keyMatches(data, searchOptions.lastMatchKey)) {
-    const lastLine = Math.max(0, snapshot.lines.length - 1);
-    return completeSearch(
-      state,
-      snapshot,
-      options,
-      { ...search, direction: "backward" },
-      { line: lastLine, col: snapshot.lines[lastLine]?.length ?? 0 },
-    );
-  }
+  const completion = completePendingSearchByKey(state, snapshot, options, data, search);
+  if (completion) return completion;
   if (keyMatches(data, "backspace")) {
     if (search.query.length === 0) return invalidate(state);
     return invalidate({

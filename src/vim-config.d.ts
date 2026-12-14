@@ -108,7 +108,8 @@ export type VimCommandAction =
   | "reselectVisual"
   | "easymotion"
   | "toggleQueueMode"
-  | "showQueue";
+  | "showQueue"
+  | "hintLinks";
 export type VimMacroAction = "record" | "play";
 export type VimMarkAction = "set" | "jumpExact" | "jumpLine";
 export type VimInsertAction =
@@ -247,6 +248,11 @@ export type VimKeymapApi = {
   ): void;
 };
 
+export type VimQueueOptions = {
+  peerTrust: "auto" | "manual";
+  ttlHours: number;
+};
+
 export type VimConfigApi = {
   preset: VimPreset;
   leader: string | null;
@@ -254,6 +260,8 @@ export type VimConfigApi = {
     mapleader: string | null;
   };
   startMode: VimStartupMode;
+  queueDir: string | null;
+  queue: VimQueueOptions;
   cursor: Record<VimMode, VimCursorStyle>;
   ui: {
     status: {

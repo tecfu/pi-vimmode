@@ -47,6 +47,16 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - JSON crosswalk: `piVimMode.preset`
 - Compatibility aliases: none
 
+#### `vim.queueDir`
+
+<a id="config-property-queueDir"></a>
+
+- Accepted shape: `string path`
+- Built-in default: `unset`
+- Assignment semantics: replaces value
+- JSON crosswalk: `piVimMode.queueDir`
+- Compatibility aliases: none
+
 #### `vim.startMode`
 
 <a id="config-property-startMode"></a>
@@ -263,6 +273,28 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - JSON crosswalk: `piVimMode.promptTransforms.enabled`
 - Compatibility aliases: none
 
+### `vim.queue`
+
+#### `vim.queue.peerTrust`
+
+<a id="config-property-queue-peerTrust"></a>
+
+- Accepted shape: `"auto" or "manual"`
+- Built-in default: `"auto"`
+- Assignment semantics: replaces value
+- JSON crosswalk: `piVimMode.queue.peerTrust`
+- Compatibility aliases: none
+
+#### `vim.queue.ttlHours`
+
+<a id="config-property-queue-ttlHours"></a>
+
+- Accepted shape: `positive number`
+- Built-in default: `24`
+- Assignment semantics: replaces value
+- JSON crosswalk: `piVimMode.queue.ttlHours`
+- Compatibility aliases: none
+
 ### `vim.search`
 
 #### `vim.search.clearOnCancel`
@@ -300,7 +332,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 <a id="config-property-search-firstMatchKey"></a>
 
 - Accepted shape: `string`
-- Built-in default: `"enter"`
+- Built-in default: `"ctrl+enter"`
 - Assignment semantics: replaces value
 - JSON crosswalk: `piVimMode.search.firstMatchKey`
 - Compatibility aliases: none
@@ -370,7 +402,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 <a id="config-property-search-previousMatchKey"></a>
 
 - Accepted shape: `string`
-- Built-in default: `"p"`
+- Built-in default: `"shift+n"`
 - Assignment semantics: replaces value
 - JSON crosswalk: `piVimMode.search.previousMatchKey`
 - Compatibility aliases: none
@@ -585,6 +617,16 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Supported mapping scopes: `normal`
 - Arguments: none
 - Default keys: `f`
+- Compatibility aliases: none
+
+#### `command.hintLinks`
+
+<a id="config-action-command-hintLinks"></a>
+
+- Canonical factory: `vim.action.command.hintLinks()`
+- Supported mapping scopes: `normal`
+- Arguments: none
+- Default keys: `gf`
 - Compatibility aliases: none
 
 #### `command.incrementNumber`

@@ -45,8 +45,20 @@ export function insertKeySequence(data: string): string | undefined {
   );
 }
 
-export function keyMatches(data: string, key: Parameters<typeof matchesKey>[1]): boolean {
-  return matchesKey(data, key);
+export function keyMatches(data: string, key: string): boolean {
+  // Configured keys arrive as plain strings (JSON/JS config), not pi-tui's
+  // finite KeyId union: an uppercase letter means shift+<letter> in KeyId
+  // spelling, and an unrecognized key must never throw inside the editor.
+  const normalized =
+    key.length === 1 && key >= "A" && key <= "Z" ? `shift+${key.toLowerCase()}` : key;
+  // Programmatic callers (and tests) may pass a literal key id as the input;
+  // a terminal never sends one string like "ctrl+f" as a single input.
+  if (data === key || data === normalized) return true;
+  try {
+    return matchesKey(data, normalized as Parameters<typeof matchesKey>[1]);
+  } catch {
+    return false;
+  }
 }
 
 export function parsedKey(data: string): string | undefined {
@@ -218,6 +230,7 @@ export function clearCommandPending(state: ModalState): ModalState {
     pendingInsertEscapeInputs: _pendingInsertEscapeInputs,
     exMessage: _exMessage,
     helpPopup: _helpPopup,
+    pendingWindowPrefix: _pendingWindowPrefix,
     ...rest
   } = state;
   return rest;

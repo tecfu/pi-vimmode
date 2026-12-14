@@ -106,11 +106,13 @@ import {
 import { clearRegisterTarget, isRegisterPrefixKey, registerTargetForKey } from "./registers.ts";
 import {
   handlePendingSearchInput,
+  jumpToSearchEdgeMatch,
   pendingSearchDisplay,
   repeatSearch,
   startSearchUpdate,
 } from "./search.ts";
 import { transitionMode } from "./state.ts";
+import { handleTranscriptWindowInput, handleWindowPrefixInput } from "./transcript-window.ts";
 import { captureBeforeVisualExit } from "./visual.ts";
 import {
   applyVisualOperator,
@@ -588,6 +590,8 @@ function applyNormalCommandResolution(
 ): ModalUpdate {
   if (result.command === "easymotion")
     return invalidate({ ...state, pending: undefined, pendingEasymotion: { kind: "char" } });
+  if (result.command === "hintLinks")
+    return withEffects(clearPending(state), [{ type: "showLinkHints" }, { type: "invalidate" }]);
   return applyCommand(state, snapshot, options, result.command, result.count);
 }
 
@@ -796,6 +800,28 @@ function handlePendingOperatorInput(
   }
 }
 
+function searchNavigationUpdate(
+  state: ModalState,
+  snapshot: EditorSnapshot,
+  options: ModalOptions,
+  data: string,
+): ModalUpdate | undefined {
+  if (state.pending || state.pendingRegister || !state.lastSearch) return undefined;
+  const searchOptions = searchForOptions(options);
+  if (keyMatches(data, searchOptions.nextMatchKey))
+    return repeatSearch(state, snapshot, options, false);
+  if (keyMatches(data, searchOptions.previousMatchKey))
+    return repeatSearch(state, snapshot, options, true);
+  if (keyMatches(data, searchOptions.lastMatchKey))
+    return jumpToSearchEdgeMatch(state, snapshot, options, "last");
+  // Enter submits the prompt in normal mode; never reinterpret it as a
+  // first-match jump (a legacy firstMatchKey of "enter" included).
+  const isSubmitKey = keyMatches(data, "enter") || keyMatches(data, "return");
+  if (!isSubmitKey && keyMatches(data, searchOptions.firstMatchKey))
+    return jumpToSearchEdgeMatch(state, snapshot, options, "first");
+  return undefined;
+}
+
 function handleNormalInput(
   state: ModalState,
   snapshot: EditorSnapshot,
@@ -809,6 +835,11 @@ function handleNormalInput(
   }
 
   if (isDelegatedResetKey(data)) return resetAndDelegate(state, options, data);
+  // Search navigation keys (n/N/first/last) are matched against raw input
+  // here, before keySequence decoding, so modified keys such as
+  // shift+enter and ctrl+f are not delegated away as unparseable input.
+  const searchNavigation = searchNavigationUpdate(state, snapshot, options, data);
+  if (searchNavigation) return searchNavigation;
   const key = keySequence(data);
   if (!key) {
     const nextState = clearPending(state);
@@ -816,13 +847,6 @@ function handleNormalInput(
   }
 
   const keymap = keymapForOptions(options);
-  const searchOptions = searchForOptions(options);
-  if (!state.pending && !state.pendingRegister && state.lastSearch) {
-    if (keyMatches(data, searchOptions.nextMatchKey))
-      return repeatSearch(state, snapshot, options, false);
-    if (keyMatches(data, searchOptions.previousMatchKey))
-      return repeatSearch(state, snapshot, options, true);
-  }
   const pendingOperator = operatorActionForSequence(state.pending, keymap);
   const earlyUpdate = handleNormalEscapeOrProtectedInput(
     state,
@@ -907,6 +931,15 @@ function applyVisualCommand(
   return invalidate(state.pendingRegister ? clearPending(state) : state);
 }
 
+function isMotionAtBufferBoundary(motion: string, snapshot: EditorSnapshot): boolean {
+  if (motion === "up") return snapshot.cursor.line === 0 && snapshot.cursor.col === 0;
+  if (motion === "down") {
+    const lineLength = snapshot.lines[snapshot.cursor.line]?.length ?? 0;
+    return snapshot.cursor.line === snapshot.lines.length - 1 && snapshot.cursor.col === lineLength;
+  }
+  return false;
+}
+
 function applyVisualBasicResolution(
   state: ModalState,
   snapshot: EditorSnapshot,
@@ -915,15 +948,9 @@ function applyVisualBasicResolution(
 ): ModalUpdate | undefined {
   if (result.type === "motion") {
     if (state.pendingRegister) return invalidate(clearPending(state));
-    if (
-      (result.motion === "up" && snapshot.cursor.line === 0 && snapshot.cursor.col === 0) ||
-      (result.motion === "down" &&
-        snapshot.cursor.line === snapshot.lines.length - 1 &&
-        snapshot.cursor.col === (snapshot.lines[snapshot.cursor.line]?.length ?? 0))
-    ) {
-      return invalidate(clearPending(state));
-    }
-    return moveUpdate(clearPending(state), result.motion, snapshot, result.count);
+    const next = clearPending(state);
+    if (isMotionAtBufferBoundary(result.motion, snapshot)) return invalidate(next);
+    return moveUpdate(next, result.motion, snapshot, result.count);
   }
   if (result.type === "charCommand") {
     if (state.pendingRegister || result.command !== "replaceChar")
@@ -1171,6 +1198,15 @@ function routeModalInput(
     return handlePendingExInput(routedState, snapshot, options, data, diagnostics);
   if (routedState.pendingSearch)
     return handlePendingSearchInput(routedState, snapshot, options, data);
+  // Window routing: the transcript window captures every key, and the
+  // Ctrl-W prefix is recognized before insert/visual handling so it works
+  // from the prompt window's normal mode. Insert mode never reaches here
+  // with the prefix armed (toggling requires normal mode), so insert's
+  // Ctrl-W delete-word-backward is unaffected.
+  if (routedState.activeWindow === "transcript")
+    return handleTranscriptWindowInput(routedState, snapshot, options, data);
+  const windowPrefix = handleWindowPrefixInput(routedState, snapshot, options, data);
+  if (windowPrefix) return windowPrefix;
   if (routedState.mode === "insert") return handleInsertInput(routedState, snapshot, options, data);
   if (
     routedState.mode === "visual" ||
@@ -1183,6 +1219,7 @@ function routeModalInput(
 }
 
 export function modalPendingDisplay(state: ModalState): string | undefined {
+  if (state.pendingWindowPrefix) return "^W";
   if (state.pendingEasymotion?.kind === "char") return "EasyMotion: Find Char...";
   if (state.pendingEasymotion?.kind === "highlight") {
     return `Jump [${state.pendingEasymotion.targets.map((t) => t.label).join("")}]: `;

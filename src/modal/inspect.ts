@@ -1,6 +1,8 @@
 import type { ResolvedVimEditorOptions, VimDiagnostics } from "../types.ts";
 import type { EditorSnapshot, ExMessage, ModalState } from "./types.ts";
 
+import { loadedBuildSummary } from "../build-info.ts";
+
 export const MESSAGE_HISTORY_LIMIT = 20;
 const PREVIEW_WIDTH = 48;
 
@@ -48,6 +50,7 @@ export function vimmodeInspectMessage(input: InspectInput): string {
     exSummary(state),
     diagnosticsSummary(diagnostics),
     optionsSummary(options),
+    loadedBuildSummary(),
     renderSummary(state, render),
   ].filter((part): part is string => Boolean(part));
   return `inspect: ${parts.join("; ")}`;
