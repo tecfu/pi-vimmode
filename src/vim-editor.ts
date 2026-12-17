@@ -65,6 +65,11 @@ import { applyRegisterWrite } from "./modal/registers.ts";
 import { createModalState, resetTransientState } from "./modal/state.ts";
 import { enterTranscriptWindow } from "./modal/transcript-window.ts";
 import { modalStatus } from "./modal/view.ts";
+import {
+  PromptUndoTree,
+  type PromptHistoryCommand,
+  type PromptSnapshot,
+} from "./prompt-undo-tree.ts";
 import { QueueManagerOverlayComponent } from "./queue-manager-overlay.ts";
 import { facadeQueueSource, type QueueManagerSource } from "./queue-manager-source.ts";
 import {
@@ -85,8 +90,7 @@ const KEY = {
   lineEnd: "\x05",
   wordLeft: "\x1bb",
   wordRight: "\x1bf",
-  undo: "\x1f",
-} as const satisfies Record<Exclude<AdapterCommand, "redo">, string>;
+} as const satisfies Record<Exclude<AdapterCommand, PromptHistoryCommand>, string>;
 
 function fitWidth(text: string, width: number): string {
   if (width <= 0) return "";
@@ -220,15 +224,6 @@ export function fitStatusBorder(
   return `${border("─")}${leftText}${border("─".repeat(gapWidth))}${rightText}${border("─")}`;
 }
 
-type RedoSnapshot = {
-  text: string;
-  cursor: Position;
-};
-
-function sameRedoSnapshot(a: RedoSnapshot, b: RedoSnapshot): boolean {
-  return a.text === b.text && a.cursor.line === b.cursor.line && a.cursor.col === b.cursor.col;
-}
-
 function clampToText(text: string, position: Position): Position {
   const lines = text.split("\n");
   const line = Math.max(0, Math.min(position.line, lines.length - 1));
@@ -236,6 +231,7 @@ function clampToText(text: string, position: Position): Position {
 }
 
 export type VimEditorOptions = {
+  undoTree?: () => PromptUndoTree;
   onShutdown?: () => void;
   /** Reports a queue-mode change made from the keyboard, so every editor agrees. */
   onQueueModeChange?: (active: boolean) => void;
@@ -257,7 +253,10 @@ export class VimEditor extends CustomEditor {
   private modalState: ModalState;
   private configuration: VimRuntimeConfiguration;
   private readonly overlayTheme: EditorTheme;
-  private readonly redoStack: RedoSnapshot[] = [];
+  private readonly getUndoTree: () => PromptUndoTree;
+  private insertUndoGroup?: object;
+  private isRecordingPromptEdit = false;
+  private hasInitializedPrompt = false;
   private readonly originalHardwareCursorVisible: boolean | undefined;
   private lastTerminalCursorStyle: CursorStyle | undefined;
   private helpOverlay: OverlayHandle | undefined;
@@ -292,6 +291,8 @@ export class VimEditor extends CustomEditor {
       plan,
       diagnostics: { warnings: [...(configuration?.diagnostics.warnings ?? [])] },
     };
+    const undoTree = new PromptUndoTree();
+    this.getUndoTree = vimOptions?.undoTree ?? (() => undoTree);
     this.overlayTheme = theme;
     this.onShutdown = vimOptions?.onShutdown;
     this.onQueueModeChange = vimOptions?.onQueueModeChange;
@@ -433,8 +434,25 @@ export class VimEditor extends CustomEditor {
       data,
       this.diagnostics,
     );
+    const wasInserting = this.modalState.mode === "insert";
     this.modalState = update.state;
     this.applyEffects(update.effects);
+    if (wasInserting && this.modalState.mode !== "insert") this.insertUndoGroup = undefined;
+  }
+
+  override setText(text: string): void {
+    if (!this.hasInitializedPrompt && !this.isRecordingPromptEdit) {
+      // Pi calls setText when it copies the current draft into a new editor.
+      this.hasInitializedPrompt = true;
+      super.setText(text);
+      this.syncedUndoTree();
+      return;
+    }
+    this.recordPromptEdit(() => super.setText(text));
+  }
+
+  override insertTextAtCursor(text: string): void {
+    this.recordPromptEdit(() => super.insertTextAtCursor(text));
   }
 
   /**
@@ -519,7 +537,7 @@ export class VimEditor extends CustomEditor {
       isAutocompleteOpen: this.isShowingAutocomplete(),
       terminalRows: this.terminalRows(),
       isMacroReplaying: this.isMacroReplaying,
-      isRedoAvailable: this.redoStack.length > 0,
+      isRedoAvailable: this.syncedUndoTree().canRedo,
     };
   }
 
@@ -657,9 +675,7 @@ export class VimEditor extends CustomEditor {
       this.submitQueuedMessage();
       return;
     }
-    const before = this.redoSnapshot();
-    super.handleInput(input);
-    this.clearRedoAfterTextChange(before);
+    this.recordPromptEdit(() => super.handleInput(input), this.insertionGroup());
   }
 
   /** Enter while queue mode is active and the agent is streaming queues instead of steering. */
@@ -676,7 +692,8 @@ export class VimEditor extends CustomEditor {
     const text = this.getExpandedText().trim();
     if (!text) return;
     this.addToHistory(text);
-    this.setText("");
+    this.insertUndoGroup = undefined;
+    this.recordPromptEdit(() => super.setText(""));
     this.onQueueMessage?.(text);
     this.invalidate();
     this.tui.requestRender();
@@ -692,7 +709,6 @@ export class VimEditor extends CustomEditor {
         return;
       case "edit":
         this.applyEdit(effect.result);
-        if (effect.result.changed) this.clearRedoStack();
         return;
       case "restoreCursor":
         this.restoreCursor(effect.position);
@@ -769,7 +785,6 @@ export class VimEditor extends CustomEditor {
       clipboardRegisters: { ...this.modalState.clipboardRegisters, [slot]: register },
     };
     this.applyEdit(result);
-    if (result.changed) this.clearRedoStack();
   }
 
   private addRuntimeMessage(message: { kind: "error" | "success" | "info"; text: string }): void {
@@ -931,44 +946,55 @@ export class VimEditor extends CustomEditor {
   }
 
   private applyAdapterCommand(command: AdapterCommand): void {
-    if (command === "undo") {
-      this.applyUndo();
+    switch (command) {
+      case "undo":
+      case "redo":
+      case "undoEarlier":
+      case "undoLater": {
+        const snapshot = this.syncedUndoTree().navigate(command);
+        if (snapshot) {
+          super.setText(snapshot.text);
+          this.restoreCursor(snapshot.cursor);
+        }
+        this.invalidate();
+        return;
+      }
+      default:
+        super.handleInput(KEY[command]);
+    }
+  }
+
+  private promptSnapshot(): PromptSnapshot {
+    // Pi's large-paste placeholders are backed by editor-local data that setText clears.
+    return { text: this.getExpandedText(), cursor: this.getCursor() };
+  }
+
+  private syncedUndoTree(): PromptUndoTree {
+    const tree = this.getUndoTree();
+    tree.sync(this.promptSnapshot());
+    return tree;
+  }
+
+  private insertionGroup(): object | undefined {
+    if (this.modalState.mode !== "insert") return undefined;
+    return (this.insertUndoGroup ??= {});
+  }
+
+  private recordPromptEdit(edit: () => void, group?: object): void {
+    if (this.isRecordingPromptEdit) {
+      edit();
       return;
     }
-    if (command === "redo") {
-      this.applyRedo();
-      return;
+    const tree = this.getUndoTree();
+    const before = this.promptSnapshot();
+    this.hasInitializedPrompt = true;
+    this.isRecordingPromptEdit = true;
+    try {
+      edit();
+    } finally {
+      this.isRecordingPromptEdit = false;
+      tree.record(before, this.promptSnapshot(), group);
     }
-    super.handleInput(KEY[command]);
-  }
-
-  private redoSnapshot(): RedoSnapshot {
-    return { text: this.getText(), cursor: this.getCursor() };
-  }
-
-  private clearRedoStack(): void {
-    this.redoStack.length = 0;
-  }
-
-  private clearRedoAfterTextChange(before: RedoSnapshot): void {
-    if (this.getText() !== before.text) this.clearRedoStack();
-  }
-
-  private applyUndo(): void {
-    const before = this.redoSnapshot();
-    super.handleInput(KEY.undo);
-    if (!sameRedoSnapshot(before, this.redoSnapshot())) this.redoStack.push(before);
-  }
-
-  private applyRedo(): void {
-    const snapshot = this.redoStack.pop();
-    if (!snapshot) {
-      this.invalidate();
-      return;
-    }
-    this.setText(snapshot.text);
-    this.restoreCursor(snapshot.cursor);
-    this.invalidate();
   }
 
   private playMacro(inputs: readonly string[]): void {
@@ -988,8 +1014,10 @@ export class VimEditor extends CustomEditor {
       return;
     }
 
-    this.setText(result.text);
-    this.restoreCursor(result.cursor);
+    this.recordPromptEdit(() => {
+      super.setText(result.text);
+      this.restoreCursor(result.cursor);
+    }, this.insertionGroup());
     this.invalidate();
   }
 

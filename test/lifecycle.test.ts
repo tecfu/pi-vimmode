@@ -18,7 +18,7 @@ import { registerVimLifecycle } from "../src/lifecycle.ts";
 import { PromptQueue } from "../src/prompt-queue.ts";
 import { makeOpRecord } from "../src/queue-model.ts";
 import { claimOf, livePath, postOp, readEnvelope, readOps, QueueFile } from "../src/queue-store.ts";
-import { VimEditor } from "../src/vim-editor.ts";
+import { VimEditor, type VimEditorOptions } from "../src/vim-editor.ts";
 
 type HookName =
   | "session_start"
@@ -111,7 +111,7 @@ function createContext(cwd = "/workspace"): FakeContext {
 
 function createRealEditor(
   configuration: VimRuntimeConfiguration,
-  vimOptions?: { onShutdown?: () => void; onQueueMessage?: (text: string) => void },
+  vimOptions?: VimEditorOptions,
   onOverlay: (component: unknown) => void = () => {},
 ): VimEditor {
   const tui = {
@@ -270,6 +270,43 @@ function createLifecycleHarness(
     resolveDeferred,
   };
 }
+
+test("prompt undo branches survive editor replacement but are isolated by Pi session", () => {
+  const normal = { ...DEFAULT_VIM_OPTIONS, startMode: "normal" } as const;
+  const { hooks, realEditors } = createLifecycleHarness([normal], true);
+  const ctx = createContext();
+  let sessionId = "undo-test-first";
+  ctx.sessionManager = { getSessionId: () => sessionId };
+
+  hooks.get("session_start")?.({ reason: "startup" }, ctx);
+  ctx.ui.component?.();
+  const first = realEditors.at(-1)!;
+  first.setText("first draft");
+  for (const key of ["d", "d"]) first.handleInput(key);
+  expect(first.getText()).toBe("");
+
+  ctx.ui.component?.();
+  const replacement = realEditors.at(-1)!;
+  replacement.handleInput("u");
+  expect(replacement.getText()).toBe("first draft");
+  replacement.handleInput("r");
+
+  hooks.get("session_shutdown")?.({ reason: "new" }, ctx);
+  sessionId = "undo-test-second";
+  hooks.get("session_start")?.({ reason: "new" }, ctx);
+  ctx.ui.component?.();
+  const second = realEditors.at(-1)!;
+  second.handleInput("u");
+  expect(second.getText()).toBe("");
+
+  hooks.get("session_shutdown")?.({ reason: "resume" }, ctx);
+  sessionId = "undo-test-first";
+  hooks.get("session_start")?.({ reason: "resume" }, ctx);
+  ctx.ui.component?.();
+  const resumed = realEditors.at(-1)!;
+  resumed.handleInput("u");
+  expect(resumed.getText()).toBe("first draft");
+});
 
 test("registers Pi lifecycle hooks", () => {
   const { hooks } = createLifecycleHarness();

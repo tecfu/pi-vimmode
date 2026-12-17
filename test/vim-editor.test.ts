@@ -1,4 +1,10 @@
-import { visibleWidth } from "@earendil-works/pi-tui";
+import {
+  getKeybindings,
+  KeybindingsManager,
+  setKeybindings,
+  TUI_KEYBINDINGS,
+  visibleWidth,
+} from "@earendil-works/pi-tui";
 import { afterEach, expect, test } from "bun:test";
 
 import type { ModalState } from "../src/modal/types.ts";
@@ -442,7 +448,6 @@ test("reconfigure preserves durable state and clears transient grammar", () => {
   typeKeys(editor, ["g", "g", "v", "j"]);
   const internal = editor as unknown as {
     modalState: ModalState;
-    redoStack: Array<{ text: string; cursor: { line: number; col: number } }>;
   };
   internal.modalState = {
     ...internal.modalState,
@@ -476,7 +481,6 @@ test("reconfigure preserves durable state and clears transient grammar", () => {
     },
   };
   editor.setText("ane\ntwo");
-  internal.redoStack.push({ text: "redo", cursor: { line: 0, col: 4 } });
   const beforeCursor = editor.getCursor();
   const renderRequests = getRenderRequests();
   const plan = createVimConfigPlan(
@@ -522,7 +526,6 @@ test("reconfigure preserves durable state and clears transient grammar", () => {
   ] as const) {
     expect(internal.modalState[field]).toBeUndefined();
   }
-  expect(internal.redoStack).toEqual([{ text: "redo", cursor: { line: 0, col: 4 } }]);
   expect(writes.at(-1)).toBe("\x1b[4 q");
   expect(getRenderRequests()).toBeGreaterThan(renderRequests);
 });
@@ -2064,6 +2067,26 @@ test("macro replay continues after Ex errors", () => {
   expect(editor.getText()).toBe("old!");
 });
 
+test("normal mode u and r undo and redo dd even when Pi's undo key is remapped", () => {
+  const original = getKeybindings();
+  setKeybindings(new KeybindingsManager(TUI_KEYBINDINGS, { "tui.editor.undo": "ctrl+z" }));
+  try {
+    const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
+    editor.setText("draft");
+    typeKeys(editor, ["g", "g", "l", "d", "d"]);
+    expectEditorState(editor, { text: "", cursor: { line: 0, col: 0 }, mode: "normal" });
+
+    editor.handleInput("u");
+    expectEditorState(editor, { text: "draft", cursor: { line: 0, col: 1 }, mode: "normal" });
+    editor.handleInput("r");
+    expectEditorState(editor, { text: "", cursor: { line: 0, col: 0 }, mode: "normal" });
+    editor.handleInput("u");
+    expect(editor.getText()).toBe("draft");
+  } finally {
+    setKeybindings(original);
+  }
+});
+
 test("normal mode redo restores undone prompt edit and can be undone again", () => {
   const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
   editor.setText("abc");
@@ -2081,7 +2104,7 @@ test("normal mode redo restores undone prompt edit and can be undone again", () 
   expectEditorState(editor, { text: "abc", cursor: { line: 0, col: 1 }, mode: "normal" });
 });
 
-test("normal mode redo no-ops without state, survives movement, and clears after new edit", () => {
+test("normal mode redo no-ops without state, survives movement, and follows the current branch", () => {
   const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
   editor.setText("abc");
   editor.handleInput("\x12");
@@ -2093,6 +2116,29 @@ test("normal mode redo no-ops without state, survives movement, and clears after
   editor.setText("abc");
   typeKeys(editor, ["g", "g", "x", "u", "l", "x", "\x12"]);
   expectEditorState(editor, { text: "ac", cursor: { line: 0, col: 1 }, mode: "normal" });
+});
+
+test("g- and g+ visit both sides of an undo branch", () => {
+  const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
+  editor.setText("abc");
+  typeKeys(editor, ["g", "g", "x", "u", "l", "x"]);
+  expect(editor.getText()).toBe("ac");
+
+  typeKeys(editor, ["g", "-"]);
+  expectEditorState(editor, { text: "bc", cursor: { line: 0, col: 0 }, mode: "normal" });
+  typeKeys(editor, ["g", "+"]);
+  expectEditorState(editor, { text: "ac", cursor: { line: 0, col: 1 }, mode: "normal" });
+  typeKeys(editor, ["u", "r"]);
+  expect(editor.getText()).toBe("ac");
+});
+
+test("normal mode u undoes an insert session in one step", () => {
+  const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
+  editor.setText("draft");
+  typeKeys(editor, ["g", "g", "i", "n", "e", "w", "\x1b", "u"]);
+  expect(editor.getText()).toBe("draft");
+  editor.handleInput("r");
+  expect(editor.getText()).toBe("newdraft");
 });
 
 test("redo does not resurrect cleared search highlights", () => {

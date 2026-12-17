@@ -925,13 +925,13 @@ test("default keymap includes roadmap actions and configurable word-end", () => 
   expect(DEFAULT_VIM_OPTIONS.keymap?.motions.wordPreviousEndBig).toEqual(["gE"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.commands.incrementNumber).toEqual(["ctrl+a"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.commands.decrementNumber).toEqual(["ctrl+x"]);
-  expect(DEFAULT_VIM_OPTIONS.keymap?.commands.replaceChar).toEqual(["r"]);
+  expect(DEFAULT_VIM_OPTIONS.keymap?.commands.replaceChar).toEqual(["gR"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.commands.toggleCase).toEqual(["~"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.operators.lowercase).toEqual(["gu"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.operators.uppercase).toEqual(["gU"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.operators.toggleCase).toEqual(["g~"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.commands.repeatChange).toEqual(["."]);
-  expect(DEFAULT_VIM_OPTIONS.keymap?.commands.redo).toEqual(["ctrl+r"]);
+  expect(DEFAULT_VIM_OPTIONS.keymap?.commands.redo).toEqual(["r", "ctrl+r"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.commands.startExCommand).toEqual([":"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.commands.startSearchBackward).toEqual(["?"]);
   expect(DEFAULT_VIM_OPTIONS.keymap?.operators.indent).toEqual([">"]);

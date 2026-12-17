@@ -362,7 +362,7 @@ Rules:
 | `piVimMode.keymap.commands.incrementNumber`         | `["ctrl+a"]` | Increment signed integer under or after cursor. Count changes delta.                                                                                                     |
 | `piVimMode.keymap.commands.decrementNumber`         | `["ctrl+x"]` | Decrement signed integer under or after cursor. Count changes delta.                                                                                                     |
 | `piVimMode.keymap.commands.toggleCase`              | `["~"]`      | Toggle case under cursor or visual selection. Count toggles current-line span. Visual `u` / `U` lower/uppercase selections.                                              |
-| `piVimMode.keymap.commands.replaceChar`             | `["r"]`      | Wait for one printable char, replace character(s) or visual selection.                                                                                                   |
+| `piVimMode.keymap.commands.replaceChar`             | `["gR"]`     | Wait for one printable char, replace character(s) or visual selection.                                                                                                   |
 | `piVimMode.keymap.commands.substituteChar`          | `["s"]`      | Delete character(s), then enter insert.                                                                                                                                  |
 | `piVimMode.keymap.commands.substituteLine`          | `["S"]`      | Change line(s), then enter insert.                                                                                                                                       |
 | `piVimMode.keymap.commands.findCharForward`         | `["f"]`      | Wait for char and find it forward on current line. Also works after delete/change/yank as `f{char}` target.                                                              |
@@ -380,8 +380,10 @@ Rules:
 | `piVimMode.keymap.commands.startExCommand`          | `[":"]`      | Open Ex command-line row. Count in normal mode pre-fills a line range.                                                                                                   |
 | `piVimMode.keymap.commands.repeatChange`            | `["."]`      | Repeat last supported completed normal-mode change.                                                                                                                      |
 | `piVimMode.keymap.commands.reselectVisual`          | `["gv"]`     | Re-enter the last valid visual selection from normal mode.                                                                                                               |
-| `piVimMode.keymap.commands.undo`                    | `["u"]`      | Delegate to Pi native undo.                                                                                                                                              |
-| `piVimMode.keymap.commands.redo`                    | `["ctrl+r"]` | Redo the latest prompt text/cursor state undone by normal-mode undo.                                                                                                     |
+| `piVimMode.keymap.commands.undo`                    | `["u"]`      | Undo the last prompt edit.                                                                                                                                              |
+| `piVimMode.keymap.commands.redo`                    | `["r", "ctrl+r"]` | Redo the last undone edit on the current branch.                                                                                                     |
+| `piVimMode.keymap.commands.undoEarlier`             | `["g-"]`     | Visit the previous prompt edit in chronological order, across branches. |
+| `piVimMode.keymap.commands.undoLater`               | `["g+"]`     | Visit the next prompt edit in chronological order, across branches. |
 | `piVimMode.keymap.commands.showKeybindings`         | `[]`         | Optional normal-mode shortcut that opens the same bounded read-only popup as `:keybindings`.                                                                             |
 | `piVimMode.keymap.commands.toggleQueueMode`         | `["gz"]`     | Toggle queue mode for follow-up submits while a turn runs.                                                                                                               |
 | `piVimMode.keymap.commands.showQueue`               | `["gj"]`     | Open the queued-prompt manager while queue mode is on.                                                                                                                   |
@@ -937,7 +939,7 @@ This is the resolved default shape. Comments are not valid JSON; this block omit
         "incrementNumber": ["ctrl+a"],
         "decrementNumber": ["ctrl+x"],
         "toggleCase": ["~"],
-        "replaceChar": ["r"],
+        "replaceChar": ["gR"],
         "substituteChar": ["s"],
         "substituteLine": ["S"],
         "findCharForward": ["f"],
@@ -956,7 +958,9 @@ This is the resolved default shape. Comments are not valid JSON; this block omit
         "repeatChange": ["."],
         "reselectVisual": ["gv"],
         "undo": ["u"],
-        "redo": ["ctrl+r"],
+        "undoEarlier": ["g-"],
+        "undoLater": ["g+"],
+        "redo": ["r", "ctrl+r"],
         "toggleQueueMode": ["gz"],
         "showQueue": ["gj"]
       },

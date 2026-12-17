@@ -629,6 +629,7 @@ test("resolves counts for motions, line commands, and operator motions", () => {
 
 test("resolves prompt search commands and undo redo", () => {
   expect(resolveNormalCommand("u", undefined)).toEqual({ type: "command", command: "undo" });
+  expect(resolveNormalCommand("r", undefined)).toEqual({ type: "command", command: "redo" });
   expect(resolveNormalCommand("ctrl+r", undefined)).toEqual({ type: "command", command: "redo" });
   expect(resolveNormalCommand(":", undefined)).toEqual({
     type: "command",
@@ -840,7 +841,7 @@ test("resolves operator character search repeats", () => {
 });
 
 test("resolves char commands and operator text objects", () => {
-  const replacePending = resolveNormalCommand("r", undefined);
+  const replacePending = resolveNormalCommand("R", "g");
   expect(replacePending.type).toBe("pending");
   expect(
     resolveNormalCommand("x", replacePending.type === "pending" ? replacePending.pending : ""),

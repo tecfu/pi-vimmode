@@ -19,7 +19,7 @@ describe("vim customization helpers", () => {
     expect(searchActions(keymap, "redo")[0]).toMatchObject({
       id: "redo",
       kind: "command",
-      keys: ["ctrl+r"],
+      keys: ["r", "ctrl+r"],
     });
     expect(searchActions(keymap, "next word")[0]).toMatchObject({ id: "wordForward" });
     expect(actionsMessage(keymap)).toContain("commands");
@@ -27,8 +27,8 @@ describe("vim customization helpers", () => {
   });
 
   test("formats keymap entries from resolved bindings", () => {
-    expect(keymapMessage(keymap)).toBe("keymap: 94 entries; :keymap <action>");
-    expect(keymapMessage(keymap, "redo")).toContain("command.redo ctrl+r");
+    expect(keymapMessage(keymap)).toBe("keymap: 96 entries; :keymap <action>");
+    expect(keymapMessage(keymap, "redo")).toContain("command.redo r,ctrl+r");
     expect(keymapMessage(keymap, "toggleQueueMode")).toContain("command.toggleQueueMode gz");
     expect(keymapMessage(keymap, "showQueue")).toContain("command.showQueue gj");
     expect(keymapMessage(keymap, "halfPageDown")).toContain("motion.halfPageDown ctrl+d");

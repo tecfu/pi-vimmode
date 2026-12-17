@@ -167,7 +167,7 @@ describe("runtime help registry", () => {
   });
 
   test("feature discovery reuses action and protected shortcut metadata", () => {
-    expect(runtimeFeaturesMessage("redo", context)).toContain("command.redo ctrl+r");
+    expect(runtimeFeaturesMessage("redo", context)).toContain("command.redo r,ctrl+r");
     expect(runtimeFeaturesMessage("ctrl+p", context)).toContain(
       "protected for Pi command/model palette",
     );

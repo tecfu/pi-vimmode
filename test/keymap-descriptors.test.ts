@@ -98,6 +98,8 @@ const expectedCommands = [
   "startExCommand",
   "repeatChange",
   "undo",
+  "undoEarlier",
+  "undoLater",
   "redo",
   "showKeybindings",
   "reselectVisual",

@@ -13,6 +13,7 @@ import {
   type VimRuntimeConfiguration,
 } from "./config.ts";
 import { PromptQueue, type PromptQueueFacade, type QueuedPrompt } from "./prompt-queue.ts";
+import { PromptUndoTree } from "./prompt-undo-tree.ts";
 import { QueueManagerView } from "./queue-manager-view.ts";
 import { type QueueAuthor, type QueueAuthorVia } from "./queue-model.ts";
 import { connectIntercom, type PeerKnocker } from "./queue-peer.ts";
@@ -21,7 +22,11 @@ import { type QueueIdentity, defaultQueueDir, QueueFile } from "./queue-store.ts
 import { queuePaths } from "./queue-store.ts";
 import { registerQueueTool } from "./queue-tool.ts";
 import { extractTranscriptLinks } from "./transcript-links.ts";
-import { type ResetTerminalCursorStyleOptions, VimEditor } from "./vim-editor.ts";
+import {
+  type ResetTerminalCursorStyleOptions,
+  VimEditor,
+  type VimEditorOptions,
+} from "./vim-editor.ts";
 
 type VimEditorFactory = (
   tui: ConstructorParameters<typeof VimEditor>[0],
@@ -42,14 +47,7 @@ type CreateEditor = (
   theme: ConstructorParameters<typeof VimEditor>[1],
   keybindings: ConstructorParameters<typeof VimEditor>[2],
   configuration: VimRuntimeConfiguration,
-  vimOptions?: {
-    onShutdown?: () => void;
-    onQueueMessage?: (text: string) => void;
-    onQueueModeChange?: (active: boolean) => void;
-    queue?: PromptQueueFacade;
-    queueSource?: QueueManagerSource;
-    transcriptLinks?: () => readonly string[];
-  },
+  vimOptions?: VimEditorOptions,
 ) => TrackedEditor;
 type Schedule = (callback: () => void) => void;
 
@@ -157,6 +155,8 @@ type EditorState = {
   schedule: Schedule;
   editors: Set<TrackedEditor>;
   editorFactory: VimEditorFactory;
+  undoTree: PromptUndoTree;
+  undoTrees: Map<string, PromptUndoTree>;
   currentShutdown?: () => void;
   /** URL provider for transcript-window link hints, bound to the live session context. */
   currentTranscriptLinks?: () => readonly string[];
@@ -254,6 +254,8 @@ function createEditorState(dependencies: VimLifecycleDependencies): EditorState 
     schedule: dependencies.schedule ?? ((callback) => setTimeout(callback, 0)),
     editors: new Set<TrackedEditor>(),
     editorFactory: undefined as unknown as VimEditorFactory,
+    undoTree: new PromptUndoTree(),
+    undoTrees: new Map(),
     enabled: true,
     agentBusy: false,
     queueMode: false,
@@ -264,6 +266,7 @@ function createEditorState(dependencies: VimLifecycleDependencies): EditorState 
   };
   state.editorFactory = (tui, theme, keybindings) => {
     const editor = state.createEditor(tui, theme, keybindings, state.config.configuration(), {
+      undoTree: () => state.undoTree,
       onShutdown: state.currentShutdown,
       onQueueMessage: state.queueMessage,
       onQueueModeChange: state.queueModeChange,
@@ -602,6 +605,10 @@ export function registerVimLifecycle(
   // unregisterTool, so it lives or dies with the extension, not with a session.
   registerQueueTool(pi, () => queueServiceFor(state, pi));
   pi.on("session_start", (event, ctx) => {
+    const sessionId = ctx.sessionManager?.getSessionId?.();
+    state.undoTree =
+      (sessionId ? state.undoTrees.get(sessionId) : undefined) ?? new PromptUndoTree();
+    if (sessionId) state.undoTrees.set(sessionId, state.undoTree);
     observeSessionBranch(state, ctx);
     // Settings first, and the queue binds after: the store location is itself a setting, so a
     // file created before this load would sit in the default directory for the whole session.
@@ -634,6 +641,8 @@ export function registerVimLifecycle(
     if (state.enabled) deliverQueueHead(state);
   });
   pi.on("session_shutdown", (event) => {
+    if (event.reason === "quit") state.undoTrees.clear();
+    state.undoTree = new PromptUndoTree();
     state.agentBusy = false;
     state.config.invalidate();
     state.installGeneration += 1;

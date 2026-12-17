@@ -117,6 +117,8 @@ const COMMAND_DESCRIPTIONS: Record<VimCommandAction, string> = {
   startExCommand: "start Ex command-line",
   repeatChange: "repeat last change",
   undo: "undo prompt edit",
+  undoEarlier: "visit an older prompt edit across branches",
+  undoLater: "visit a newer prompt edit across branches",
   redo: "redo prompt edit",
   showKeybindings: "show keybindings popup",
   reselectVisual: "reselect last visual selection",

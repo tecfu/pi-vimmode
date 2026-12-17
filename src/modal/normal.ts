@@ -649,7 +649,9 @@ function applyCommandGroup4(
     case "repeatChange":
       return repeatChange(state, snapshot, options);
     case "undo":
-      return withEffects(nextState, [{ type: "adapterCommand", command: "undo" }]);
+    case "undoEarlier":
+    case "undoLater":
+      return withEffects(nextState, [{ type: "adapterCommand", command }]);
     case "redo":
       return snapshot.isRedoAvailable
         ? withEffects(nextState, [{ type: "adapterCommand", command: "redo" }])

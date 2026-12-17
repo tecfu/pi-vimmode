@@ -112,10 +112,25 @@ The Vim editor SHALL support practical normal-mode editing commands using an ext
 - **WHEN** the editor is in normal mode and the user presses `yy` followed by `p`
 - **THEN** the current line is copied to the unnamed register and pasted after the current line
 
-#### Scenario: Undo delegates to Pi editor
+### Requirement: Prompt undo history is scoped to the Pi session
 
-- **WHEN** the editor is in normal mode and the user presses `u`
-- **THEN** the editor invokes Pi's default undo behavior
+The Vim editor SHALL track prompt text changes in a branching, in-memory history scoped to the current Pi session.
+
+#### Scenario: Undo the last prompt edit
+
+- **WHEN** the user clears a single-line prompt with `dd` and presses `u` in normal mode
+- **THEN** the previous prompt text and cursor are restored without relying on Pi's undo binding
+
+#### Scenario: Navigate a divergent edit
+
+- **WHEN** the user undoes an edit and makes a different edit
+- **THEN** both branches remain available through `g-` and `g+` in chronological order
+- **AND** `r` or `Ctrl-r` redoes on the current branch
+
+#### Scenario: Switch Pi sessions
+
+- **WHEN** Pi switches to another session
+- **THEN** undo and redo only access the newly active session's history
 
 ### Requirement: Visual mode supports characterwise selection operations
 

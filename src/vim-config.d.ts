@@ -103,6 +103,8 @@ export type VimCommandAction =
   | "startExCommand"
   | "repeatChange"
   | "undo"
+  | "undoEarlier"
+  | "undoLater"
   | "redo"
   | "showKeybindings"
   | "reselectVisual"

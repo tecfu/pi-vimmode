@@ -736,7 +736,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Canonical factory: `vim.action.command.redo()`
 - Supported mapping scopes: `normal`
 - Arguments: none
-- Default keys: `ctrl+r`
+- Default keys: `r`, `ctrl+r`
 - Compatibility aliases: none
 
 #### `command.repeatChange`
@@ -796,7 +796,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Canonical factory: `vim.action.command.replaceChar()`
 - Supported mapping scopes: `normal`, `visual`, `visualLine`, `visualBlock`
 - Arguments: none
-- Default keys: `r`
+- Default keys: `gR`
 - Compatibility aliases: none
 
 #### `command.reselectVisual`
@@ -947,6 +947,26 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Supported mapping scopes: `normal`
 - Arguments: none
 - Default keys: `u`
+- Compatibility aliases: none
+
+#### `command.undoEarlier`
+
+<a id="config-action-command-undoEarlier"></a>
+
+- Canonical factory: `vim.action.command.undoEarlier()`
+- Supported mapping scopes: `normal`
+- Arguments: none
+- Default keys: `g-`
+- Compatibility aliases: none
+
+#### `command.undoLater`
+
+<a id="config-action-command-undoLater"></a>
+
+- Canonical factory: `vim.action.command.undoLater()`
+- Supported mapping scopes: `normal`
+- Arguments: none
+- Default keys: `g+`
 - Compatibility aliases: none
 
 #### `command.visualBlock`

@@ -1,3 +1,4 @@
+import type { PromptHistoryCommand } from "../prompt-undo-tree.ts";
 import type { ReadOnlyPopup } from "../read-only-popup.ts";
 import type {
   CursorStyle,
@@ -220,8 +221,7 @@ export type AdapterCommand =
   | "lineEnd"
   | "wordLeft"
   | "wordRight"
-  | "undo"
-  | "redo";
+  | PromptHistoryCommand;
 
 /**
  * Modal effects are adapter-applied intents. Modal code owns Vim semantics;

@@ -280,11 +280,11 @@ W moves to --flag=value; E moves to the end of that WORD; gE from /tmp/a-b moves
 | `p` / `P`           | paste after/before cursor or below/above line                           |
 | `Ctrl-a` / `Ctrl-x` | increment/decrement signed integer under or after cursor                |
 | `~`                 | toggle case under cursor; count toggles span within current line        |
-| `r{char}`           | replace character(s) and stay normal                                    |
+| `gR{char}`          | replace character(s) and stay normal                                    |
 | `s` / `S`           | substitute character/current line and enter insert                      |
 | `.`                 | repeat last supported completed change                                  |
-| `u`                 | delegate to Pi native undo                                              |
-| `Ctrl-r`            | redo most recent prompt edit undone by normal-mode `u`                  |
+| `u`                 | undo the last prompt edit                                              |
+| `r` / `Ctrl-r`      | redo the last undone edit on the current branch                  |
 
 Counts work for supported edits:
 
@@ -298,9 +298,11 @@ Counts work for supported edits:
 10<C-a> increment number by 10
 ```
 
-Dot-repeat is intentionally finite. It repeats supported recorded normal-mode changes such as `x`, `D`, `C`, `Ctrl-a`, `Ctrl-x`, `~`, `r`, `s`, `S`, `dd`, `cc`, `>>`, `<<`, operator motions, operator character-search changes, and text-object changes. It does not replay arbitrary insert-mode text, yanks, macros, Ex substitutions, visual-mode edits, joins, or pastes.
+Dot-repeat is intentionally finite. It repeats supported recorded normal-mode changes such as `x`, `D`, `C`, `Ctrl-a`, `Ctrl-x`, `~`, `gR`, `s`, `S`, `dd`, `cc`, `>>`, `<<`, operator motions, operator character-search changes, and text-object changes. It does not replay arbitrary insert-mode text, yanks, macros, Ex substitutions, visual-mode edits, joins, or pastes.
 
-Redo is intentionally prompt-local and linear. `Ctrl-r` restores the latest text/cursor state undone by normal-mode `u`, remains a safe no-op when no redo state exists, survives cursor movement, and clears when a new text edit creates a different branch. pi-vimmode does not implement Vim's undo tree, redo counts, `:redo`, `g-`, or `g+`.
+Normal-mode `u` restores the text and cursor from before the last prompt edit. For example, on a one-line prompt, `dd` clears it and `u` puts it back. Typing in insert mode is grouped into one undo step. `r` or `Ctrl-r` redoes an edit on the current branch. If you undo and then make a different edit, `g-` and `g+` step through older and newer edits across branches. Cursor movement alone doesn't create an undo step.
+
+Each Pi session has its own in-memory prompt history. It survives editor replacement and switching away and back within the running extension, but it isn't saved to disk.
 
 ## Operators and operator motions
 
@@ -515,7 +517,7 @@ Supported actions:
 - `y` yanks selection and returns normal.
 - `d` / `x` deletes selection and returns normal.
 - `c` deletes selection and enters insert.
-- `r{char}` replaces selected characters and returns normal.
+- `gR{char}` replaces selected characters and returns normal.
 - `u` lowercases, `U` uppercases, and `~` toggles selected character case; each returns normal without writing registers.
 - `>` / `<` indents or dedents every touched line and returns normal.
 - `:` opens Ex command-line with `'<,'>` prefilled.
@@ -537,7 +539,7 @@ Supported actions:
 - Motions extend selected line range.
 - `v` switches to visual char mode without resetting anchor.
 - A configured `piVimMode.keymap.commands.visualBlock` binding switches to visual block mode without resetting anchor.
-- `y`, `d`, `x`, `c`, `r{char}`, `u`, `U`, `~`, `>` / `<`, mark jumps, named register targeting, and `:` work linewise.
+- `y`, `d`, `x`, `c`, `gR{char}`, `u`, `U`, `~`, `>` / `<`, mark jumps, named register targeting, and `:` work linewise.
 - Linewise `p` in visual line mode replaces selected lines with the register content.
 
 Example:
@@ -559,7 +561,7 @@ Supported actions:
 - `y` yanks selected slices joined by newlines.
 - `d` / `x` delete selected slices.
 - `c` deletes selected slices and enters insert.
-- `r{char}` replaces selected cells.
+- `gR{char}` replaces selected cells.
 - `u` lowercases, `U` uppercases, and `~` toggles selected cell case without writing registers.
 - `>` / `<` indents or dedents every line touched by the block, regardless of selected columns.
 - `I` starts block insert before block on each selected line; typed text is applied when `Esc` is pressed.
