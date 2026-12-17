@@ -55,10 +55,12 @@ function stableValue(value: unknown): string {
 }
 
 function inlineCode(value: string): string {
-  const longestRun = Math.max(...(value.match(/`+/g) ?? []).map((run) => run.length), 0);
+  // Quote significant edge whitespace so Markdown formatters cannot trim it.
+  const code = value.trim() === value ? value : JSON.stringify(value);
+  const longestRun = Math.max(...(code.match(/`+/g) ?? []).map((run) => run.length), 0);
   const delimiter = "`".repeat(longestRun + 1);
-  const padding = value.includes("`") || value.startsWith(" ") || value.endsWith(" ") ? " " : "";
-  return `${delimiter}${padding}${value}${padding}${delimiter}`;
+  const padding = code.includes("`") ? " " : "";
+  return `${delimiter}${padding}${code}${padding}${delimiter}`;
 }
 
 function expectedPropertyPaths(): string[] {

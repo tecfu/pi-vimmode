@@ -283,8 +283,8 @@ W moves to --flag=value; E moves to the end of that WORD; gE from /tmp/a-b moves
 | `gR{char}`          | replace character(s) and stay normal                                    |
 | `s` / `S`           | substitute character/current line and enter insert                      |
 | `.`                 | repeat last supported completed change                                  |
-| `u`                 | undo the last prompt edit                                              |
-| `r` / `Ctrl-r`      | redo the last undone edit on the current branch                  |
+| `u`                 | undo the last prompt edit                                               |
+| `r` / `Ctrl-r`      | redo the last undone edit on the current branch                         |
 
 Counts work for supported edits:
 

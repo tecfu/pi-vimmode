@@ -29,6 +29,12 @@ describe("generated config reference", () => {
     expect(first).toContain("- Default keys: `` ` ``");
   });
 
+  test("quotes default keys with significant edge whitespace", () => {
+    const actions = renderActionReference(VIM_ACTION_METADATA);
+    expect(actions).toContain('- Default keys: `0`, `" a"`');
+    expect(actions).toContain('- Default keys: `$`, `" ;"`');
+  });
+
   test("preserves LF and CRLF line endings in the generated guide", () => {
     const lf = guide.replace(/\r\n/g, "\n");
     const crlf = lf.replace(/\n/g, "\r\n");
