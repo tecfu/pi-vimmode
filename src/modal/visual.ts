@@ -27,7 +27,7 @@ import {
   shiftActionForOperator,
   withEffects,
 } from "./core.ts";
-import { applyRegisterWrite, registerToRead } from "./registers.ts";
+import { applyYankRegisterWrite, registerToRead } from "./registers.ts";
 
 export type VisualKind = "char" | "line" | "block";
 
@@ -98,7 +98,7 @@ export function yankVisualUpdate(
 ): ModalUpdate {
   if (!state.visualAnchor) return modeUpdate(state, "normal", options);
   const register = yankVisualSelection(snapshot.text, state.visualAnchor, snapshot.cursor, kind);
-  const written = applyRegisterWrite(state, register);
+  const written = applyYankRegisterWrite(state, register);
   return captureBeforeVisualExit(
     state,
     snapshot,

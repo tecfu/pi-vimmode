@@ -850,6 +850,7 @@ pi-vimmode supports one unnamed register, named edit registers `a-z`, and a fini
 Behavior:
 
 - Yank/delete/change update unnamed register by default.
+- Unprefixed yanks (`yy`, `y{motion}`, visual `y`, and `:yank`) also copy non-empty text to the system clipboard and update the `+` mirror. On Windows and Linux this uses Pi's clipboard integration; if copying fails, the yank is still available with `p`. Unprefixed delete/change do not copy to the system clipboard.
 - `""` explicitly targets the unnamed register for supported yank/delete/change/paste.
 - `"{a-z}` targets next supported yank/delete/change/paste with named register.
 - `"{A-Z}` appends yank/delete/change text to lowercase named register.

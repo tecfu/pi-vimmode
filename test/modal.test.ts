@@ -4759,6 +4759,7 @@ test("operators accept mark motions", () => {
     mode: "normal",
     marks: { a: { line: 0, col: 3 } },
     register: { type: "char", text: "ell" },
+    clipboardRegisters: { "+": { type: "char", text: "ell" } },
   });
 
   const deleted = handleModalInput(
@@ -5417,6 +5418,7 @@ test("visual line yank updates linewise register and returns normal", () => {
   expect(result.state).toEqual({
     mode: "normal",
     register: { type: "line", text: "one\ntwo" },
+    clipboardRegisters: { "+": { type: "line", text: "one\ntwo" } },
     lastVisualSelection: {
       mode: "visualLine",
       anchor: { line: 0, col: 0 },
@@ -5425,6 +5427,7 @@ test("visual line yank updates linewise register and returns normal", () => {
     },
   });
   expect(result.effects).toEqual([
+    { type: "copyClipboard", register: "+", text: "one\ntwo" },
     { type: "terminalCursor", style: "block" },
     { type: "invalidate" },
   ]);
@@ -5498,6 +5501,7 @@ test("visual block yank delete and change use blockwise character registers", ()
   expect(yanked.state).toEqual({
     mode: "normal",
     register: { type: "char", text: "bc\nfg" },
+    clipboardRegisters: { "+": { type: "char", text: "bc\nfg" } },
     lastVisualSelection: expectedBlockLastSelection,
   });
 
@@ -5784,6 +5788,29 @@ test("empty characterwise visual yank preserves previous register", () => {
     },
   });
 });
+
+test.each([
+  ["yy", "noir café"],
+  ["yw", "noir "],
+  ["vy", "n"],
+  [":%yank\r", "noir café\ntwo"],
+])("unprefixed %j yanks to the system clipboard", (keys, captured) => {
+  const text = "noir café\ntwo";
+  const result = applyModalKeys({ mode: "normal" }, text, cursor, [...keys]);
+  expect(result.text).toBe(text);
+  expect(result.state.register?.text).toBe(captured);
+  expect(result.effects.filter((effect) => effect.type === "copyClipboard")).toEqual([
+    { type: "copyClipboard", register: "+", text: captured },
+  ]);
+});
+
+test.each(["dd", "cw", '"ayy', '"_yy', '""yy'])(
+  "%j does not write the system clipboard",
+  (keys) => {
+    const result = applyModalKeys({ mode: "normal" }, "one two", cursor, [...keys]);
+    expect(result.effects.some((effect) => effect.type === "copyClipboard")).toBe(false);
+  },
+);
 
 test("normal explicit unnamed, black-hole, clipboard, and unsupported targets", () => {
   const yanked = applyModalKeys({ mode: "normal" }, "one\ntwo", p(0, 0), ['"', '"', "y", "y"]);

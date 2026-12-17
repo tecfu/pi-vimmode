@@ -81,6 +81,18 @@ export function applyRegisterWrite(
   };
 }
 
+export function applyYankRegisterWrite(
+  state: ModalState,
+  register: VimRegister | undefined,
+): ReturnType<typeof applyRegisterWrite> {
+  // Only an unprefixed yank defaults to the system clipboard. Explicit targets win.
+  const target =
+    !state.pendingRegister && register?.text
+      ? { ...state, pendingRegister: { kind: "clipboard", slot: "+" } as const }
+      : state;
+  return applyRegisterWrite(target, register);
+}
+
 export function writeRegisters(state: ModalState, register: VimRegister | undefined): ModalState {
   return applyRegisterWrite(state, register).state;
 }

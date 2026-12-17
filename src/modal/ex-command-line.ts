@@ -55,7 +55,12 @@ import {
   withEffects,
   withRuntimeMessage,
 } from "./core.ts";
-import { applyRegisterWrite, registerToRead, writeRegisters } from "./registers.ts";
+import {
+  applyRegisterWrite,
+  applyYankRegisterWrite,
+  registerToRead,
+  writeRegisters,
+} from "./registers.ts";
 
 export function exDisplay(pendingEx: PendingExCommand | undefined): string | undefined {
   return pendingEx ? `:${pendingEx.command}` : undefined;
@@ -398,7 +403,7 @@ function executeExYankCommand(
   if (parsed.type === "yank") {
     const result = yankExLineRange(snapshot.text, parsed.range);
     const base = parsed.register ? { ...state, pendingRegister: parsed.register } : state;
-    const written = applyRegisterWrite(base, result.register);
+    const written = applyYankRegisterWrite(base, result.register);
     return withEffects(
       finishExState(written.state, "success", lineMessage(result.lines, "yanked")),
       [...written.effects, { type: "invalidate" }],

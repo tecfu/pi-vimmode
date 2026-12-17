@@ -19,7 +19,7 @@ import type {
 import { feedbackForOptions, searchForOptions } from "../config.ts";
 import { appendMessageHistory } from "./inspect.ts";
 import { clearMarkTarget } from "./marks.ts";
-import { applyRegisterWrite, clearRegisterTarget } from "./registers.ts";
+import { applyRegisterWrite, applyYankRegisterWrite, clearRegisterTarget } from "./registers.ts";
 import { resetTransientState, transitionMode } from "./state.ts";
 
 function legacyAltPrintable(data: string): string | undefined {
@@ -258,7 +258,7 @@ export function editUpdate(state: ModalState, result: EditResult): ModalUpdate {
 }
 
 export function yankUpdate(state: ModalState, register: VimRegister | undefined): ModalUpdate {
-  const written = applyRegisterWrite(state, register);
+  const written = applyYankRegisterWrite(state, register);
   return withEffects(written.state, [...written.effects, { type: "invalidate" }]);
 }
 
