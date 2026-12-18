@@ -13,10 +13,81 @@ type HistoryNode = {
   group?: object;
 };
 
+type StoredNode = {
+  snapshot: PromptSnapshot;
+  parent?: number;
+  redo?: number;
+  beforeCursor?: Position;
+};
+
+function isPosition(value: unknown): value is Position {
+  if (!value || typeof value !== "object") return false;
+  const { line, col } = value as Position;
+  return Number.isSafeInteger(line) && line >= 0 && Number.isSafeInteger(col) && col >= 0;
+}
+
+function isStoredNode(value: unknown, index: number, count: number): value is StoredNode {
+  if (!value || typeof value !== "object") return false;
+  const { snapshot, parent, redo, beforeCursor } = value as StoredNode;
+  return (
+    typeof snapshot?.text === "string" &&
+    isPosition(snapshot.cursor) &&
+    (index === 0
+      ? parent === undefined
+      : Number.isInteger(parent) && parent! >= 0 && parent! < index) &&
+    (redo === undefined || (Number.isInteger(redo) && redo > index && redo < count)) &&
+    (beforeCursor === undefined || isPosition(beforeCursor))
+  );
+}
+
 /** A tree of prompt edits, with a second index for stepping through all branches by age. */
 export class PromptUndoTree {
   private readonly nodes: HistoryNode[] = [];
   private current?: HistoryNode;
+
+  static deserialize(value: unknown): PromptUndoTree | undefined {
+    if (!value || typeof value !== "object") return;
+    const { version, current, nodes } = value as {
+      version: unknown;
+      current: number;
+      nodes: unknown;
+    };
+    if (
+      version !== 1 ||
+      !Array.isArray(nodes) ||
+      !Number.isInteger(current) ||
+      current < 0 ||
+      current >= nodes.length ||
+      !nodes.every((node, index) => isStoredNode(node, index, nodes.length))
+    )
+      return;
+
+    const tree = new PromptUndoTree();
+    for (const { snapshot, beforeCursor } of nodes) {
+      tree.nodes.push({ snapshot, beforeCursor, index: tree.nodes.length });
+    }
+    for (const [index, { parent, redo }] of nodes.entries()) {
+      const node = tree.nodes[index]!;
+      if (parent !== undefined) node.parent = tree.nodes[parent];
+      if (redo !== undefined) {
+        if (nodes[redo]?.parent !== index) return;
+        node.redo = tree.nodes[redo];
+      }
+    }
+    tree.current = tree.nodes[current];
+    return tree;
+  }
+
+  serialize(): string | undefined {
+    if (!this.current || this.nodes.length < 2) return;
+    const nodes: StoredNode[] = this.nodes.map(({ snapshot, parent, redo, beforeCursor }) => ({
+      snapshot,
+      parent: parent?.index,
+      redo: redo?.index,
+      beforeCursor,
+    }));
+    return JSON.stringify({ version: 1, current: this.current.index, nodes });
+  }
 
   get canRedo(): boolean {
     return this.current?.redo !== undefined;

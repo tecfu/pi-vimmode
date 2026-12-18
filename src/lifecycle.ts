@@ -13,6 +13,7 @@ import {
   type VimRuntimeConfiguration,
 } from "./config.ts";
 import { PromptQueue, type PromptQueueFacade, type QueuedPrompt } from "./prompt-queue.ts";
+import { loadPromptUndo, savePromptUndo } from "./prompt-undo-store.ts";
 import { PromptUndoTree } from "./prompt-undo-tree.ts";
 import { QueueManagerView } from "./queue-manager-view.ts";
 import { type QueueAuthor, type QueueAuthorVia } from "./queue-model.ts";
@@ -156,7 +157,7 @@ type EditorState = {
   editors: Set<TrackedEditor>;
   editorFactory: VimEditorFactory;
   undoTree: PromptUndoTree;
-  undoTrees: Map<string, PromptUndoTree>;
+  undoSessionFile?: string;
   currentShutdown?: () => void;
   /** URL provider for transcript-window link hints, bound to the live session context. */
   currentTranscriptLinks?: () => readonly string[];
@@ -255,7 +256,6 @@ function createEditorState(dependencies: VimLifecycleDependencies): EditorState 
     editors: new Set<TrackedEditor>(),
     editorFactory: undefined as unknown as VimEditorFactory,
     undoTree: new PromptUndoTree(),
-    undoTrees: new Map(),
     enabled: true,
     agentBusy: false,
     queueMode: false,
@@ -605,10 +605,8 @@ export function registerVimLifecycle(
   // unregisterTool, so it lives or dies with the extension, not with a session.
   registerQueueTool(pi, () => queueServiceFor(state, pi));
   pi.on("session_start", (event, ctx) => {
-    const sessionId = ctx.sessionManager?.getSessionId?.();
-    state.undoTree =
-      (sessionId ? state.undoTrees.get(sessionId) : undefined) ?? new PromptUndoTree();
-    if (sessionId) state.undoTrees.set(sessionId, state.undoTree);
+    state.undoSessionFile = ctx.sessionManager?.getSessionFile?.();
+    state.undoTree = loadPromptUndo(state.undoSessionFile);
     observeSessionBranch(state, ctx);
     // Settings first, and the queue binds after: the store location is itself a setting, so a
     // file created before this load would sit in the default directory for the whole session.
@@ -640,8 +638,13 @@ export function registerVimLifecycle(
     queueServiceFor(state, pi).drainOps();
     if (state.enabled) deliverQueueHead(state);
   });
-  pi.on("session_shutdown", (event) => {
-    if (event.reason === "quit") state.undoTrees.clear();
+  pi.on("session_shutdown", (event, ctx) => {
+    try {
+      savePromptUndo(state.undoSessionFile, state.undoTree);
+    } catch {
+      ctx.ui.notify("Vim prompt undo history could not be saved.", "warning");
+    }
+    state.undoSessionFile = undefined;
     state.undoTree = new PromptUndoTree();
     state.agentBusy = false;
     state.config.invalidate();

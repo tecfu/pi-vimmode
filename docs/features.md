@@ -302,7 +302,7 @@ Dot-repeat is intentionally finite. It repeats supported recorded normal-mode ch
 
 Normal-mode `u` restores the text and cursor from before the last prompt edit. For example, on a one-line prompt, `dd` clears it and `u` puts it back. Typing in insert mode is grouped into one undo step. `r` or `Ctrl-r` redoes an edit on the current branch. If you undo and then make a different edit, `g-` and `g+` step through older and newer edits across branches. Cursor movement alone doesn't create an undo step.
 
-Each Pi session has its own in-memory prompt history. It survives editor replacement and switching away and back within the running extension, but it isn't saved to disk.
+Each Pi session has its own undo history. Repeated `u` can go back through earlier edits, including prompts already submitted; undo only changes the editor, not the conversation. On a clean exit, reload, or session switch, pi-vimmode saves history alongside the Pi session file as `*.vim-undo.json`. Resuming that session restores its history. The file contains draft text, including edits you never sent; remove it as well if you delete the session for privacy. Sessions without a Pi session file keep history only in memory.
 
 ## Operators and operator motions
 

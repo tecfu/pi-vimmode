@@ -114,7 +114,7 @@ The Vim editor SHALL support practical normal-mode editing commands using an ext
 
 ### Requirement: Prompt undo history is scoped to the Pi session
 
-The Vim editor SHALL track prompt text changes in a branching, in-memory history scoped to the current Pi session.
+The Vim editor SHALL track prompt text changes in a branching history scoped to the current Pi session, recording a submitted prompt and its subsequent clear as separate states. It SHALL save history for persisted sessions on clean shutdown and reload it when opening the same session.
 
 #### Scenario: Undo the last prompt edit
 
@@ -131,6 +131,12 @@ The Vim editor SHALL track prompt text changes in a branching, in-memory history
 
 - **WHEN** Pi switches to another session
 - **THEN** undo and redo only access the newly active session's history
+
+#### Scenario: Resume a session after restarting Pi
+
+- **WHEN** the user has submitted multiple prompts, quits Pi normally, and resumes the saved session
+- **THEN** repeated undo can recover earlier prompt text, and redo and chronological navigation still access the saved branches
+- **AND** undo does not alter the conversation
 
 ### Requirement: Visual mode supports characterwise selection operations
 
@@ -275,7 +281,7 @@ The Vim editor SHALL support normal-mode redo for the most recent prompt text/cu
 #### Scenario: New text edit clears redo branch
 
 - **WHEN** the editor is in normal mode after `u` creates redo state and the user performs another successful text-changing edit before pressing `Ctrl+R`
-- **THEN** `Ctrl+R` does not restore the stale undone branch and the current prompt text remains unchanged by redo
+- **THEN** `Ctrl+R` does not restore the other branch, which remains available through `g-` and `g+`
 
 #### Scenario: Movement before redo preserves redo state
 
@@ -304,7 +310,7 @@ The change SHALL include automated tests and user-facing documentation for redo 
 #### Scenario: Feature guide documents redo
 
 - **WHEN** the user opens `docs/features.md`
-- **THEN** it documents normal-mode `Ctrl+R` redo, redo limitations, and the fact that pi-vimmode does not implement a Vim undo tree
+- **THEN** it documents normal-mode redo, branch navigation, and the scope and persistence of prompt history
 
 ### Requirement: Configured escape aliases leave insert, visual, and Ex command-line states
 

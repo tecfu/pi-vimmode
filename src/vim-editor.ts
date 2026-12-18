@@ -281,11 +281,11 @@ export class VimEditor extends CustomEditor {
   constructor(
     tui: TUI,
     theme: EditorTheme,
-    keybindings: KeybindingsManager,
+    private readonly hostKeybindings: KeybindingsManager,
     configuration?: VimRuntimeConfiguration,
     vimOptions?: VimEditorOptions,
   ) {
-    super(tui, theme, keybindings);
+    super(tui, theme, hostKeybindings);
     const plan = configuration?.plan ?? createVimConfigPlan(DEFAULT_VIM_OPTIONS, []);
     this.configuration = {
       plan,
@@ -448,6 +448,7 @@ export class VimEditor extends CustomEditor {
       this.syncedUndoTree();
       return;
     }
+    this.insertUndoGroup = undefined;
     this.recordPromptEdit(() => super.setText(text));
   }
 
@@ -675,7 +676,14 @@ export class VimEditor extends CustomEditor {
       this.submitQueuedMessage();
       return;
     }
-    this.recordPromptEdit(() => super.handleInput(input), this.insertionGroup());
+    // Pi clears the buffer during submit, without calling setText. Record the
+    // clear separately, or it replaces the last typed snapshot in the group.
+    const submits = this.hostKeybindings.matches(input, "tui.input.submit");
+    if (submits) this.insertUndoGroup = undefined;
+    this.recordPromptEdit(
+      () => super.handleInput(input),
+      submits ? undefined : this.insertionGroup(),
+    );
   }
 
   /** Enter while queue mode is active and the agent is streaming queues instead of steering. */

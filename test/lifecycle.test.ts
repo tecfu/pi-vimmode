@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -271,41 +271,54 @@ function createLifecycleHarness(
   };
 }
 
-test("prompt undo branches survive editor replacement but are isolated by Pi session", () => {
-  const normal = { ...DEFAULT_VIM_OPTIONS, startMode: "normal" } as const;
-  const { hooks, realEditors } = createLifecycleHarness([normal], true);
-  const ctx = createContext();
-  let sessionId = "undo-test-first";
-  ctx.sessionManager = { getSessionId: () => sessionId };
+test("prompt undo survives editor replacement, quit and resume in a fresh runtime", () => {
+  const dir = mkdtempSync(join(tmpdir(), "vim-undo-"));
+  const normal = { ...DEFAULT_VIM_OPTIONS, startMode: "normal", queueDir: dir } as const;
+  function start(id: string, reason: "startup" | "resume" | "new") {
+    const { hooks, realEditors } = createLifecycleHarness([normal], true);
+    const ctx = createContext();
+    const sessionFile = join(dir, `${id}.jsonl`);
+    writeFileSync(sessionFile, "");
+    ctx.sessionManager = { getSessionId: () => id, getSessionFile: () => sessionFile };
+    hooks.get("session_start")?.({ reason }, ctx);
+    const editor = () => {
+      ctx.ui.component?.();
+      const result = realEditors.at(-1)!;
+      result.setText("");
+      return result;
+    };
+    return { editor, quit: () => hooks.get("session_shutdown")?.({ reason: "quit" }, ctx) };
+  }
+  try {
+    const runtime = start("first", "startup");
+    const first = runtime.editor();
+    first.setText("abc");
+    for (const key of ["g", "g", "x", "u", "l", "x", "d", "d"]) first.handleInput(key);
+    expect(first.getText()).toBe("");
 
-  hooks.get("session_start")?.({ reason: "startup" }, ctx);
-  ctx.ui.component?.();
-  const first = realEditors.at(-1)!;
-  first.setText("first draft");
-  for (const key of ["d", "d"]) first.handleInput(key);
-  expect(first.getText()).toBe("");
+    const replacement = runtime.editor();
+    replacement.handleInput("u");
+    expect(replacement.getText()).toBe("ac");
+    replacement.handleInput("r");
+    runtime.quit();
 
-  ctx.ui.component?.();
-  const replacement = realEditors.at(-1)!;
-  replacement.handleInput("u");
-  expect(replacement.getText()).toBe("first draft");
-  replacement.handleInput("r");
+    const second = start("second", "new").editor();
+    second.handleInput("u");
+    expect(second.getText()).toBe("");
 
-  hooks.get("session_shutdown")?.({ reason: "new" }, ctx);
-  sessionId = "undo-test-second";
-  hooks.get("session_start")?.({ reason: "new" }, ctx);
-  ctx.ui.component?.();
-  const second = realEditors.at(-1)!;
-  second.handleInput("u");
-  expect(second.getText()).toBe("");
-
-  hooks.get("session_shutdown")?.({ reason: "resume" }, ctx);
-  sessionId = "undo-test-first";
-  hooks.get("session_start")?.({ reason: "resume" }, ctx);
-  ctx.ui.component?.();
-  const resumed = realEditors.at(-1)!;
-  resumed.handleInput("u");
-  expect(resumed.getText()).toBe("first draft");
+    const resumed = start("first", "resume").editor();
+    for (const expected of ["ac", "abc", ""]) {
+      resumed.handleInput("u");
+      expect(resumed.getText()).toBe(expected);
+    }
+    for (const expected of ["abc", "bc", "ac", ""]) {
+      resumed.handleInput("g");
+      resumed.handleInput("+");
+      expect(resumed.getText()).toBe(expected);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("registers Pi lifecycle hooks", () => {

@@ -2141,6 +2141,20 @@ test("normal mode u undoes an insert session in one step", () => {
   expect(editor.getText()).toBe("newdraft");
 });
 
+test("undo walks back across prompts submitted without leaving insert mode", () => {
+  const { editor, submitted } = createSubmittingEditor();
+  typeKeys(editor, ["o", "n", "e", "\r", "t", "w", "o", "\r", "d", "r", "a", "f", "t", "\x1b"]);
+  expect(submitted).toEqual(["one", "two"]);
+  for (const text of ["", "two", "", "one", ""]) {
+    editor.handleInput("u");
+    expect(editor.getText()).toBe(text);
+  }
+  for (const text of ["one", "", "two", "", "draft"]) {
+    editor.handleInput("r");
+    expect(editor.getText()).toBe(text);
+  }
+});
+
 test("redo does not resurrect cleared search highlights", () => {
   const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
   editor.setText("foo foo");
