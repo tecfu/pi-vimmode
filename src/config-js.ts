@@ -3,9 +3,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import type { VimCustomActionHandler } from "./custom-actions.ts";
 import type { BindablePromptTransformActionId } from "./prompt-transform-actions.ts";
 import type {
   VimActionBindingMode,
+  VimCustomActionId,
   VimFiniteActionId,
   VimInsertAction,
   VimPreset,
@@ -81,6 +83,14 @@ export type VimJsConfigMapOperation =
       command: string;
       key: string;
       modes: readonly VimActionBindingMode[];
+    }
+  | {
+      kind: "custom";
+      actionId: VimCustomActionId;
+      key: string;
+      modes: readonly VimActionBindingMode[];
+      allowProtected?: boolean;
+      desc?: string;
     };
 
 export type VimJsConfigOperation =
@@ -101,7 +111,12 @@ export type VimJsConfigRules = {
 
 export type VimJsConfigLoadResult =
   | { kind: "missing"; warnings: readonly string[] }
-  | { kind: "success"; operations: readonly VimJsConfigOperation[]; warnings: readonly string[] }
+  | {
+      kind: "success";
+      operations: readonly VimJsConfigOperation[];
+      warnings: readonly string[];
+      customActions: ReadonlyMap<string, VimCustomActionHandler>;
+    }
   | { kind: "fatal"; warnings: readonly string[] };
 
 type ConfigSession = {
@@ -114,6 +129,7 @@ type ConfigSession = {
   warning(message: string): void;
   recordMap(mapping: VimJsConfigMapOperation): void;
   recordUnmap(key: string, modes: readonly VimMappingScope[], allowProtected?: boolean): void;
+  registerCustomAction(handler: VimCustomActionHandler): VimCustomActionId;
   success(): Extract<VimJsConfigLoadResult, { kind: "success" }>;
 };
 
@@ -445,6 +461,40 @@ function recordDescriptorMapping(
   });
 }
 
+function normalVisualBindingModes(
+  modes: readonly VimMappingScope[],
+): VimActionBindingMode[] | undefined {
+  const customModes = modes.filter(
+    (mode): mode is VimActionBindingMode =>
+      mode === "normal" || mode === "visual" || mode === "visualLine" || mode === "visualBlock",
+  );
+  return customModes.length === modes.length ? customModes : undefined;
+}
+
+function recordCustomFunctionMapping(
+  session: ConfigSession,
+  key: string,
+  target: unknown,
+  modes: readonly VimMappingScope[],
+  options: MappingOptions,
+): boolean {
+  if (typeof target !== "function") return false;
+  const customModes = normalVisualBindingModes(modes);
+  if (!customModes) {
+    session.warning("custom function mappings only support normal and visual modes");
+    return true;
+  }
+  const actionId = session.registerCustomAction(target as VimCustomActionHandler);
+  session.recordMap({
+    kind: "custom",
+    actionId,
+    key,
+    modes: customModes,
+    ...descriptorOptions(options),
+  });
+  return true;
+}
+
 function compileMapping(
   session: ConfigSession,
   mode: unknown,
@@ -485,6 +535,7 @@ function compileMapping(
     session.recordUnmap(key, modes, options.allowProtected);
     return;
   }
+  if (recordCustomFunctionMapping(session, key, target, modes, options)) return;
   if (typeof target === "string") {
     recordStringRemap(session, key, target, modes, options);
     return;
@@ -492,7 +543,7 @@ function compileMapping(
   const action = actionDescriptor(target);
   if (!action) {
     session.warning(
-      "keymap target must be an opaque vim.action descriptor, vim.prompt alias, key string, or null",
+      "keymap target must be an opaque vim.action descriptor, vim.prompt alias, function, key string, or null",
     );
     return;
   }
@@ -643,6 +694,8 @@ function createSession(
   let staged = frozenSnapshot(seed) as Record<string, unknown>;
   const warnings: string[] = [];
   const operations: VimJsConfigOperation[] = [];
+  const customActions = new Map<string, VimCustomActionHandler>();
+  let nextCustomActionId = 0;
   const assertOpen = () => {
     if (closed) throw new Error("config session closed");
   };
@@ -697,10 +750,17 @@ function createSession(
         ...(allowProtected ? { allowProtected: true } : {}),
       });
     },
+    registerCustomAction: (handler) => {
+      assertOpen();
+      const actionId = `custom.${++nextCustomActionId}` as VimCustomActionId;
+      customActions.set(actionId, handler);
+      return actionId;
+    },
     success: () => ({
       kind: "success",
       operations: frozenSnapshot(operations),
       warnings: frozenSnapshot(warnings),
+      customActions,
     }),
   };
   session.vim = createVimApi(session, createGlobalApi(session));

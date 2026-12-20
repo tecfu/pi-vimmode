@@ -55,7 +55,7 @@ Canonical setup, generated API reference, checked workflows, reload behavior, an
 
 `~/.pi/agent/pi-vimmode.config.js` is trusted local code executed with full Pi process privileges. It is not sandboxed. Project-local executable JS config is intentionally unsupported.
 
-Use `vim.keymap.set(mode, keys, target, options?)`. `target` is an opaque `vim.action.*` descriptor, a compatible `vim.prompt.*` built-in, a literal key replay string, or `null` to unmap those exact keys in selected scopes. `keys` uses JSON key syntax; string targets are replayed keys, never internal action IDs.
+Use `vim.keymap.set(mode, keys, target, options?)`. `target` is an opaque `vim.action.*` descriptor, a compatible `vim.prompt.*` built-in, a normal/visual custom function, a literal key replay string, or `null` to unmap those exact keys in selected scopes. `keys` uses JSON key syntax; string targets are replayed keys, never internal action IDs.
 
 ```js
 /** @type {import("./npm/node_modules/pi-vimmode/config").VimConfig} */
@@ -67,6 +67,15 @@ export default (vim) => {
   vim.keymap.set("n", "H", vim.action.motion.wordForward(), { desc: "Next word" });
   vim.keymap.set("n", "zz", "llll");
   vim.keymap.set("n", "zq", null);
+  vim.keymap.set(
+    "v",
+    "<leader>U",
+    async ({ selection, host }) => {
+      if (selection?.source === "prompt") return { replace: selection.text.toUpperCase() };
+      host.notify(selection?.text ?? "no selection");
+    },
+    { desc: "Uppercase selection" },
+  );
 };
 ```
 
@@ -74,11 +83,11 @@ Modes: `"i"`/`"insert"`, `"n"`/`"normal"`, `"v"`/`"x"`/`"visual"` for all visual
 
 `vim.action` exposes finite operator, motion, command, macro, mark, insert, text-object, and prompt-transform descriptor factories. `vim.prompt.*` remains the compatible alias for prompt-transform and insert built-ins. Prompt transform factories are `quote`, `unquote`, `bulletize`, `fence({ language })`, `indent`, `dedent`, and `reflow({ width })`; insert factories are `openLineBelow`, `openLineAbove`, `deleteWordBackward`, `deleteWordForward`, `deleteLineBackward`, `deleteLineForward`, `moveWordBackward`, `moveWordForward`, `moveLineStart`, and `moveLineEnd`.
 
-Literal replay strings work only in normal or visual scopes, are bounded, and do not recursively expand mappings. `null` removes only the exact selected-scope mapping. `options` accepts only `allowProtected: true` and diagnostic `desc: string`; an override does not guarantee that Pi or terminal delivers that key. Same-scope exact mappings are source-ordered; same-scope executable prefix overlaps warn and are rejected because keymaps have no timeout.
+Literal replay strings work only in normal or visual scopes, are bounded, and do not recursively expand mappings. `null` removes only the exact selected-scope mapping. Custom function targets are accepted only in normal, visual, visualLine, and visualBlock scopes; handlers receive optional selection context from prompt visual mode or fullscreen transcript selection plus `host` helpers (`notify`, `copy`, `pasteToPrompt`, `setPromptText`) and may return `{ replace, notify, copy, pasteToPrompt, setPromptText }`. Handlers are trusted local code, may be async, are stored outside the serializable plan, and are caught and reported as runtime messages on failure. Returned prompt replacements are skipped when the prompt changed while an async handler ran. Bind custom functions in normal mode (or `["n", "v"]`) when they should act on fullscreen transcript output selected with the mouse, because visual mode in the prompt supplies a prompt-buffer selection; regular TUI mode leaves output selection to the terminal. `options` accepts only `allowProtected: true` and diagnostic `desc: string`; an override does not guarantee that Pi or terminal delivers that key. Same-scope exact mappings are source-ordered; same-scope executable prefix overlaps warn and are rejected because keymaps have no timeout.
 
 Set `vim.g.mapleader` to one printable character or `null`. Assignment affects every retained `<leader>` mapping after project settings apply, regardless of assignment order inside the JS file. Invalid assignments warn and preserve the last valid value.
 
-JS config boundaries: no raw object export, no string target that names internal action IDs such as `"prompt.transform.reflow"`, no recursive mapping expansion beyond normal macro replay limits, no TypeScript config, no project-local JS, no file watchers, no plugin discovery, and no arbitrary custom action execution. String targets are replayed through the macro path, so Ex-command remaps such as `":vimdoctor<CR>"` work within the normal replay-step limit. `<leader>` is expanded only in mapping keys, never in replay target strings.
+JS config boundaries: no raw object export, no string target that names internal action IDs such as `"prompt.transform.reflow"`, no recursive mapping expansion beyond normal macro replay limits, no TypeScript config, no project-local JS, no file watchers, no plugin discovery, and no arbitrary custom actions from JSON settings or project-local config (custom functions are trusted global JavaScript only). String targets are replayed through the macro path, so Ex-command remaps such as `":vimdoctor<CR>"` work within the normal replay-step limit. `<leader>` is expanded only in mapping keys, never in replay target strings.
 
 Run `/vimmode reload` after editing JS config. Use `:vimdoctor`, `:keymap`, and `:mapcheck <key>` to inspect results. Imported helpers follow native ESM caching; see [`docs/config.md#exports-async-config-and-imported-presets`](config.md#exports-async-config-and-imported-presets).
 

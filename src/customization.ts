@@ -30,6 +30,7 @@ export type VimActionKind =
   | "search"
   | "escape"
   | "promptTransform"
+  | "custom"
   | "diagnostic"
   | "runtimeHelp";
 
@@ -42,6 +43,7 @@ export type VimActionEntry = {
   exCommands?: readonly string[];
   argSummary?: string;
   disabledReason?: string;
+  modes?: readonly string[];
   bindable?: false;
 };
 
@@ -339,6 +341,18 @@ function promptTransformEntries(
   });
 }
 
+function customEntries(keymap: ResolvedVimKeymap): VimActionEntry[] {
+  return keymap.scoped
+    .filter((binding) => binding.actionId.startsWith("custom."))
+    .map((binding) => ({
+      id: binding.actionId,
+      kind: "custom",
+      description: binding.desc ?? "custom action",
+      keys: [binding.key],
+      modes: binding.modes,
+    }));
+}
+
 function escapeEntry(keymap: ResolvedVimKeymap): VimActionEntry[] {
   return keymap.escape.length
     ? [
@@ -418,6 +432,7 @@ export function actionEntriesForKeymap(
     ...kindEntries,
     ...targetEntries,
     ...promptTransformEntries(keymap, promptTransforms),
+    ...customEntries(keymap),
     ...diagnosticActionEntries().map(diagnosticActionEntry),
   ].map((entry) => ({ ...entry, keys: entry.keys.map(displayMappingSequence) }));
 }
@@ -463,7 +478,10 @@ function summarizeEntry(entry: VimActionEntry): string {
   const ex = entry.exCommands?.length ? ` ex=${entry.exCommands.join(",")}` : "";
   const args = entry.argSummary ? ` args=${entry.argSummary}` : "";
   const disabled = entry.disabledReason ? ` disabled (${entry.disabledReason})` : "";
-  const id = entry.kind === "promptTransform" ? entry.id : `${entry.kind}.${entry.id}`;
+  const id =
+    entry.kind === "promptTransform" || entry.kind === "custom"
+      ? entry.id
+      : `${entry.kind}.${entry.id}`;
   return `${id} ${keys}${ex}${args}${disabled} — ${entry.description}`;
 }
 
@@ -502,7 +520,9 @@ const ACTION_COUNT_LABELS: ReadonlyArray<readonly [VimActionKind, string]> = [
 function actionSummary(entries: readonly VimActionEntry[]): string {
   const counts = new Map<VimActionKind, number>();
   for (const entry of entries) counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1);
-  return ACTION_COUNT_LABELS.map(([kind, label]) => `${counts.get(kind) ?? 0} ${label}`).join(", ");
+  const summary = ACTION_COUNT_LABELS.map(([kind, label]) => `${counts.get(kind) ?? 0} ${label}`);
+  if ((counts.get("custom") ?? 0) > 0) summary.push(`${counts.get("custom")} custom actions`);
+  return summary.join(", ");
 }
 
 export function actionsMessage(
@@ -560,6 +580,9 @@ export function keybindingCatalogLines(context: KeybindingCatalogContext): strin
       "promptTransform",
       context.promptTransforms?.enabled !== false,
     ),
+    ...(entries.some((entry) => entry.kind === "custom")
+      ? whichKeyCategoryLines("Custom actions", entries, "custom")
+      : []),
     ...protectedShortcutTableLines(),
     "Boundaries: no runtime :map; no recursive mappings; no Vimscript; no command palette; no diagnostic/help action keybinding dispatch.",
   ];
@@ -650,6 +673,20 @@ function actionIdDisplay(entry: VimActionEntry): string {
 }
 
 function modeDisplay(entry: VimActionEntry): string {
+  if (entry.kind === "custom")
+    return (
+      entry.modes
+        ?.map((mode) =>
+          mode === "normal"
+            ? "n"
+            : mode === "visualLine"
+              ? "VL"
+              : mode === "visualBlock"
+                ? "VB"
+                : "v",
+        )
+        .join("/") || "n/v"
+    );
   if (entry.kind === "motion" || entry.kind === "search" || entry.kind === "mark") return "n/v/op";
   if (entry.kind === "operator" || entry.kind === "promptTransform") return "n/v";
   if (entry.kind === "escape") return "modal";
@@ -706,7 +743,9 @@ export function mapcheckMessage(
   const matches = actionEntriesForKeymap(keymap).filter((entry) => entry.keys.includes(key));
   if (matches[0]) {
     const target =
-      matches[0].kind === "promptTransform" ? matches[0].id : `${matches[0].kind}.${matches[0].id}`;
+      matches[0].kind === "promptTransform" || matches[0].kind === "custom"
+        ? matches[0].id
+        : `${matches[0].kind}.${matches[0].id}`;
     return `mapcheck: ${key} -> ${target}`;
   }
   const protectedShortcut = protectedShortcutForKey(key);

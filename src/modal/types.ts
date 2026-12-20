@@ -1,3 +1,4 @@
+import type { VimCustomActionSelection } from "../custom-actions.ts";
 import type { PromptHistoryCommand } from "../prompt-undo-tree.ts";
 import type { ReadOnlyPopup } from "../read-only-popup.ts";
 import type {
@@ -247,6 +248,11 @@ export type ModalEffect =
   | { type: "toggleQueueMode" }
   | { type: "openQueueManager" }
   | { type: "showLinkHints" }
+  | {
+      type: "invokeCustomAction";
+      actionId: string;
+      selection?: VimCustomActionSelection;
+    }
   | { type: "shutdown" };
 
 export type ModalUpdate = {

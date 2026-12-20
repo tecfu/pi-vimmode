@@ -1331,6 +1331,78 @@ export function replaceVisualRangeChars(
   if (kind === "block") return replaceVisualBlock(lines, text, anchor, active, char);
   return replaceVisualChars(lines, text, anchor, active, char);
 }
+
+function replaceBlockSelectionText(
+  lines: string[],
+  text: string,
+  anchor: Position,
+  active: Position,
+  replacement: string,
+): EditResult {
+  const range = normalizeBlockRange(lines, anchor, active);
+  const selected = blockSelectionText(text, anchor, active);
+  const nextLines = [...lines];
+  for (let lineIndex = range.startLine; lineIndex <= range.endLine; lineIndex++) {
+    const line = nextLines[lineIndex] ?? "";
+    const start = Math.min(range.startCol, line.length);
+    const end = Math.min(range.endCol + 1, line.length);
+    nextLines[lineIndex] = line.slice(0, start) + replacement + line.slice(end);
+  }
+  const nextText = joinLines(nextLines);
+  const cursor = clampPosition(nextLines, {
+    line: range.startLine,
+    col: range.startCol + replacement.length,
+  });
+  return {
+    text: nextText,
+    cursor,
+    register: selected.length > 0 ? { type: "char", text: selected } : undefined,
+    changed: nextText !== text,
+  };
+}
+
+export function replaceVisualSelectionWithText(
+  text: string,
+  anchor: Position,
+  active: Position,
+  kind: "char" | "line" | "block",
+  replacement: string,
+): EditResult {
+  const lines = splitText(text);
+  if (kind === "line") {
+    const range = normalizeLineRange(lines, anchor, active);
+    const selected = linewiseSelectionText(text, anchor, active);
+    const inserted = replacement.length === 0 ? [] : replacement.split("\n");
+    let nextLines = [
+      ...lines.slice(0, range.startLine),
+      ...inserted,
+      ...lines.slice(range.endLine + 1),
+    ];
+    if (nextLines.length === 0) nextLines = [""];
+    const nextText = joinLines(nextLines);
+    return {
+      text: nextText,
+      cursor: clampPosition(nextLines, { line: range.startLine, col: 0 }),
+      register: selected.length > 0 ? { type: "line", text: selected } : undefined,
+      changed: nextText !== text,
+    };
+  }
+  if (kind === "block") return replaceBlockSelectionText(lines, text, anchor, active, replacement);
+  const range = normalizeRange(lines, anchor, active);
+  const selected = selectionText(text, range.start, range.end);
+  const starts = lineStartOffsets(lines);
+  const startOffset = positionToOffset(text, range.start);
+  const endLine = lines[range.end.line] ?? "";
+  const endExclusive = Math.min(range.end.col + 1, endLine.length);
+  const endOffset = (starts[range.end.line] ?? 0) + endExclusive;
+  const nextText = text.slice(0, startOffset) + replacement + text.slice(endOffset);
+  return {
+    text: nextText,
+    cursor: offsetToPosition(nextText, startOffset),
+    register: selected.length > 0 ? { type: "char", text: selected } : undefined,
+    changed: nextText !== text,
+  };
+}
 export function replaceLineRangeWithRegister(
   text: string,
   anchor: Position,

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import type { VimCustomActionHandler } from "./custom-actions.ts";
 import type { GrammarBinding, KeymapGrammarEntry } from "./keymap-grammar.ts";
 import type { BindablePromptTransformActionId } from "./prompt-transform-actions.ts";
 import type {
@@ -431,6 +432,7 @@ export type VimConfigPlan = {
 export type VimRuntimeConfiguration = {
   readonly plan: VimConfigPlan;
   readonly diagnostics: VimDiagnostics;
+  readonly customActions?: ReadonlyMap<string, VimCustomActionHandler>;
 };
 
 export type VimConfigLoadResult = {
@@ -438,6 +440,7 @@ export type VimConfigLoadResult = {
   options: ResolvedVimEditorOptions;
   warnings: readonly string[];
   fatal?: boolean;
+  customActions?: ReadonlyMap<string, VimCustomActionHandler>;
 };
 
 export type VimConfigPaths = {
@@ -3118,6 +3121,21 @@ function applyJsScopedMapping(
     ];
     return;
   }
+  if (mapping.kind === "custom") {
+    removeJsMappings(keymap, mapping.key, mapping.modes);
+    keymap.scoped = [
+      ...(keymap.scoped ?? []),
+      {
+        actionId: mapping.actionId,
+        key: mapping.key,
+        modes: mapping.modes,
+        allowProtected: mapping.allowProtected,
+        desc: mapping.desc,
+        __sourceOrder: sourceOrder,
+      },
+    ];
+    return;
+  }
   if (mapping.kind === "descriptor") {
     keymap.scoped = (keymap.scoped ?? []).flatMap((binding) => {
       if (binding.key !== mapping.key) return [binding];
@@ -3590,6 +3608,7 @@ type VimJsConfigResult = {
   partial?: unknown;
   warnings?: readonly string[];
   appendKeymap?: boolean;
+  customActions?: ReadonlyMap<string, VimCustomActionHandler>;
 };
 
 function applyParsedSettings(
@@ -3659,6 +3678,7 @@ export function resolveVimOptions(
     options: plan.options,
     warnings: plan.diagnostics.warnings,
     fatal: jsConfig?.kind === "fatal",
+    customActions: jsConfig?.customActions,
   };
 }
 
@@ -3710,6 +3730,7 @@ export async function loadVimOptions(paths: VimConfigPaths = {}): Promise<VimCon
     options: plan.options,
     warnings: plan.diagnostics.warnings,
     fatal: resolved.fatal,
+    customActions: resolved.customActions,
   };
 }
 

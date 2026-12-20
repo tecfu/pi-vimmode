@@ -1,5 +1,6 @@
 import { matchesKey, parseKey } from "@earendil-works/pi-tui";
 
+import type { VimCustomActionSelection } from "../custom-actions.ts";
 import type {
   EasymotionTarget,
   ResolvedVimKeymap,
@@ -31,6 +32,7 @@ import {
   lineMarkPosition,
   openLineAbove,
   openLineBelow,
+  visualSelectionText,
   yankLineMarkRange,
   yankMarkRange,
 } from "../buffer.ts";
@@ -674,6 +676,13 @@ function applyNormalResolution(
     return state.pendingRegister
       ? invalidate(clearPending(state))
       : applyPromptTransformAction(state, snapshot, options, result);
+  if (result.type === "customAction")
+    return state.pendingRegister
+      ? invalidate(clearPending(state))
+      : withEffects(clearPending(state), [
+          { type: "invokeCustomAction", actionId: result.actionId },
+          { type: "invalidate" },
+        ]);
   return applyNormalRemainingResolution(state, snapshot, options, keymap, key, result);
 }
 function scopedInputSequence(
@@ -940,6 +949,42 @@ function isMotionAtBufferBoundary(motion: string, snapshot: EditorSnapshot): boo
   return false;
 }
 
+function visualCustomActionSelection(
+  state: ModalState,
+  snapshot: EditorSnapshot,
+): VimCustomActionSelection | undefined {
+  if (!state.visualAnchor) return undefined;
+  const kind = visualKindForMode(state.mode);
+  const text = visualSelectionText(snapshot.text, state.visualAnchor, snapshot.cursor, kind);
+  return {
+    source: "prompt",
+    mode: state.mode as Extract<ModalState["mode"], "visual" | "visualLine" | "visualBlock">,
+    kind,
+    text,
+    lines: text.split("\n"),
+    anchor: state.visualAnchor,
+    active: snapshot.cursor,
+    documentText: snapshot.text,
+  };
+}
+
+function applyVisualCustomAction(
+  state: ModalState,
+  snapshot: EditorSnapshot,
+  options: ModalOptions,
+  actionId: string,
+): ModalUpdate {
+  if (state.pendingRegister) return invalidate(clearPending(state));
+  const selection = visualCustomActionSelection(state, snapshot);
+  return captureBeforeVisualExit(
+    state,
+    snapshot,
+    modeUpdate(state, "normal", options, [
+      { type: "invokeCustomAction", actionId, ...(selection ? { selection } : {}) },
+    ]),
+  );
+}
+
 function applyVisualBasicResolution(
   state: ModalState,
   snapshot: EditorSnapshot,
@@ -967,6 +1012,8 @@ function applyVisualBasicResolution(
     if (state.pendingRegister) return invalidate(clearPending(state));
     return applyVisualPromptTransformAction(state, snapshot, options, result);
   }
+  if (result.type === "customAction")
+    return applyVisualCustomAction(state, snapshot, options, result.actionId);
   return undefined;
 }
 

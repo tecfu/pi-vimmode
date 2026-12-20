@@ -1724,11 +1724,37 @@ Checked workflows:
 - exact `"visualLine"` or `"visualBlock"`
 - `"o"` / `"operatorPending"` / `"operator-pending"`
 
-Targets are opaque [`vim.action.*`](#generated-actions) descriptors, compatible `vim.prompt.*` aliases, literal replay strings, or `null`. Action reference lists each factory's supported scopes and arguments. Existing `vim.prompt.*`, `vim.g.mapleader`, and three-argument `vim.keymap.set` calls remain supported.
+Targets are opaque [`vim.action.*`](#generated-actions) descriptors, compatible `vim.prompt.*` aliases, trusted custom functions, literal replay strings, or `null`. Action reference lists each factory's supported scopes and arguments. Existing `vim.prompt.*`, `vim.g.mapleader`, and three-argument `vim.keymap.set` calls remain supported.
 
 Mappings use source order. Exact later mappings replace earlier same-scope mappings. Executable same-scope prefix conflicts warn and reject conflicting mapping because no timeout exists. Literal replay works only in normal/visual scopes, stays within macro replay limit, and never recursively expands mappings. `null` unmaps exact keys in selected scopes.
 
 Options accept only `{ allowProtected?: boolean, desc?: string }`. Protected Pi shortcuts warn unless mapping sets `allowProtected: true`; override only claims pi-vimmode ownership and cannot make terminal or Pi deliver an indistinguishable key. Insert mappings accept finite insert actions only and defer to Pi while autocomplete is active.
+Options accept only `{ allowProtected?: boolean, desc?: string }`. Protected Pi shortcuts warn unless mapping sets `allowProtected: true`; override only claims pi-vimmode ownership and cannot make terminal or Pi deliver an indistinguishable key. Insert mappings accept finite insert actions only and defer to Pi while autocomplete is active.
+
+### Custom selection functions
+
+`vim.keymap.set` also accepts a trusted JavaScript function as a normal or visual target. This is for custom actions over highlighted text without adding code to JSON settings. Functions are stored in a runtime handler map keyed by an internal `custom.N` action ID; the compiled plan keeps only that ID, key, modes, and description.
+
+```js
+export default (vim) => {
+  vim.keymap.set(
+    "v",
+    "<leader>U",
+    async ({ selection, host }) => {
+      if (selection?.source === "prompt") return { replace: selection.text.toUpperCase() };
+      if (selection?.source === "transcript") host.pasteToPrompt(`> ${selection.text}`);
+    },
+    { desc: "Uppercase/quote selection" },
+  );
+};
+```
+
+Selection context:
+
+- Prompt visual selection: `{ source: "prompt", mode, kind, text, lines, anchor, active, documentText }`, captured with characterwise, linewise, or blockwise extraction before visual mode exits to normal.
+- Output selection: `{ source: "transcript", text }` from Pi's fullscreen renderer when a selection is active. Bind the function in normal mode (or `["n", "v"]`) for this path: visual mode in the prompt window captures the prompt selection instead. In regular TUI mode the terminal owns the selection, so no transcript selection is available unless the user copies it.
+
+`host` provides `notify(message, level?)`, `copy(text)`, `pasteToPrompt(text)`, and `setPromptText(text)`. Handlers may also return `{ replace, notify, copy, pasteToPrompt, setPromptText }`; `replace` applies only to a prompt selection and is skipped with a runtime message if the prompt changed while an async handler ran. Handlers may be synchronous or asynchronous, and thrown or rejected errors become bounded runtime messages. Output selections are read-only; replacement applies only to prompt selections.
 
 Set `vim.g.mapleader` or `vim.leader` to one printable character or `null`. `<leader>` is supported only at mapping-key start. Final leader resolves after project JSON, then expands every retained leader mapping. Replay targets never expand `<leader>`.
 
@@ -1759,4 +1785,4 @@ Reload preserves prompt text, bounds-clamped cursor, stable mode, undo/redo, reg
 
 Valid pre-0.9.0 `vim.g.mapleader`, `vim.prompt.*`, and three-argument `vim.keymap.set` calls remain compatible. Breaking trusted-config changes require a major release; removals should warn for at least one minor release when feasible.
 
-No sandbox, project JavaScript config, TypeScript config, runtime `pi-vimmode/config` module, `defineConfig`, file watching, plugin discovery, arbitrary custom action execution, recursive mappings, timeout-based prefix resolution, Vimscript, `.vimrc`, Neovim Lua, or full Vim/Neovim parity.
+No sandbox, project JavaScript config, TypeScript config, runtime `pi-vimmode/config` module, `defineConfig`, file watching, plugin discovery, arbitrary custom actions from JSON settings or project-local config (custom functions are trusted global JavaScript only), recursive mappings, timeout-based prefix resolution, Vimscript, `.vimrc`, Neovim Lua, or full Vim/Neovim parity.

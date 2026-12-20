@@ -1,5 +1,6 @@
 import { type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 
+import type { VimCustomActionHandler } from "./custom-actions.ts";
 import type { QueueManagerSource } from "./queue-manager-source.ts";
 import type { ResolvedVimEditorOptions } from "./types.ts";
 
@@ -80,9 +81,11 @@ function createConfigState(
   onUpdate: (configuration: VimRuntimeConfiguration, committed: boolean) => void,
 ): ConfigState {
   const initialPlan = createVimConfigPlan(dependencies.defaultOptions ?? DEFAULT_VIM_OPTIONS, []);
+  const customActions = new Map<string, VimCustomActionHandler>();
   let currentConfiguration: VimRuntimeConfiguration = {
     plan: initialPlan,
     diagnostics: initialPlan.diagnostics,
+    customActions,
   };
   let hasCommittedLoad = false;
   let refreshGeneration = 0;
@@ -93,10 +96,17 @@ function createConfigState(
     const previousDiagnostics = serializeDiagnostics(currentConfiguration);
     const committed = !loaded.fatal || !hasCommittedLoad;
     const plan = committed ? loaded.plan : currentConfiguration.plan;
-    if (committed) hasCommittedLoad = true;
+    if (committed) {
+      hasCommittedLoad = true;
+      customActions.clear();
+      for (const [actionId, handler] of loaded.customActions ?? []) {
+        customActions.set(actionId, handler);
+      }
+    }
     currentConfiguration = {
       plan,
       diagnostics: loaded.fatal ? loaded.plan.diagnostics : plan.diagnostics,
+      customActions,
     };
     const planChanged = serializePlan(currentConfiguration) !== previousPlan;
     const diagnosticsChanged = serializeDiagnostics(currentConfiguration) !== previousDiagnostics;

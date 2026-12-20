@@ -174,7 +174,37 @@ export type VimKeymapMappingOptions = {
   desc?: string;
 };
 export type VimKeymapOptions = VimKeymapMappingOptions;
-export type VimKeymapRightHandSide = VimActionDescriptor | string | null;
+export type VimCustomActionSelectionMode = "visual" | "visualLine" | "visualBlock";
+export type VimCustomActionResult = void | {
+  replace?: string;
+  notify?: string | { text: string; level?: "info" | "warning" | "error" };
+  copy?: string;
+  pasteToPrompt?: string;
+  setPromptText?: string;
+};
+export type VimCustomActionHost = {
+  notify(message: string, level?: "info" | "warning" | "error"): void;
+  copy(text: string): void;
+  pasteToPrompt(text: string): void;
+  setPromptText(text: string): void;
+};
+export type VimCustomActionSelection =
+  | {
+      source: "prompt";
+      mode: VimCustomActionSelectionMode;
+      kind: "char" | "line" | "block";
+      text: string;
+      lines: readonly string[];
+      anchor: { line: number; col: number };
+      active: { line: number; col: number };
+      documentText: string;
+    }
+  | { source: "transcript"; text: string };
+export type VimCustomActionHandler = (context: {
+  selection?: VimCustomActionSelection;
+  host: VimCustomActionHost;
+}) => VimCustomActionResult | Promise<VimCustomActionResult>;
+export type VimKeymapRightHandSide = VimActionDescriptor | string | null | VimCustomActionHandler;
 
 export type VimActionFactory = () => VimActionDescriptor;
 export type VimOptionalArgsActionFactory<Args extends object> = (

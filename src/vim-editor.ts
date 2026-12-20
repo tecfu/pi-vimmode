@@ -12,6 +12,13 @@ import {
 } from "@earendil-works/pi-tui";
 
 import type {
+  VimCustomActionHandler,
+  VimCustomActionResult,
+  VimCustomActionSelection,
+  VimCustomActionHost,
+  VimCustomActionNotify,
+} from "./custom-actions.ts";
+import type {
   AdapterCommand,
   EditorSnapshot,
   ModalEffect,
@@ -30,7 +37,12 @@ import type {
   VimRegister,
 } from "./types.ts";
 
-import { normalizeBufferPosition, pasteRegister, pasteRegisterBefore } from "./buffer.ts";
+import {
+  normalizeBufferPosition,
+  pasteRegister,
+  pasteRegisterBefore,
+  replaceVisualSelectionWithText,
+} from "./buffer.ts";
 import { readClipboardText } from "./clipboard.ts";
 import { pendingDisplay } from "./commands.ts";
 import {
@@ -80,6 +92,7 @@ import {
   restyleCursorMarker,
 } from "./render.ts";
 import { extractLinksFromText, mergeLinkLists, openExternalLink } from "./transcript-links.ts";
+import { readTranscriptSelection } from "./transcript-selection.ts";
 
 const KEY = {
   left: "\x1b[D",
@@ -274,6 +287,7 @@ export class VimEditor extends CustomEditor {
   private readonly queue?: PromptQueueFacade;
   private readonly queueSource?: QueueManagerSource;
   private readonly transcriptLinks?: () => readonly string[];
+  private readonly customActions?: ReadonlyMap<string, VimCustomActionHandler>;
   private linkHintsOverlay: OverlayHandle | undefined;
   /** Set when insert-mode Ctrl-W is held back, awaiting w/Ctrl-W or a fallback delete-word. */
   private pendingInsertWindowKey = false;
@@ -300,6 +314,7 @@ export class VimEditor extends CustomEditor {
     this.queue = vimOptions?.queue;
     this.queueSource = vimOptions?.queueSource;
     this.transcriptLinks = vimOptions?.transcriptLinks;
+    this.customActions = configuration?.customActions;
     this.modalState = createModalState(this.options.startMode);
     this.originalHardwareCursorVisible = this.getHardwareCursorVisibility();
     this.applyTerminalCursorStyle(cursorStyleForMode(this.options, this.modalState.mode));
@@ -748,6 +763,9 @@ export class VimEditor extends CustomEditor {
       case "toggleQueueMode":
         this.toggleQueueModeFromKey();
         return;
+      case "invokeCustomAction":
+        void this.invokeCustomAction(effect.actionId, effect.selection);
+        return;
       case "shutdown":
         this.onShutdown?.();
         return;
@@ -758,6 +776,107 @@ export class VimEditor extends CustomEditor {
     void copyToClipboard(text).catch(() => {
       this.addRuntimeMessage({ kind: "error", text: "Clipboard copy failed" });
     });
+  }
+
+  private async invokeCustomAction(
+    actionId: string,
+    capturedSelection?: VimCustomActionSelection,
+  ): Promise<void> {
+    const handler = this.customActions?.get(actionId);
+    if (!handler) {
+      this.notifyCustomAction(`custom action unavailable: ${actionId}`, "error");
+      return;
+    }
+    const selection = capturedSelection ?? this.readTranscriptSelection();
+    const host: VimCustomActionHost = {
+      notify: (message, level) => this.notifyCustomAction(message, level),
+      copy: (text) => this.copyClipboard(text),
+      pasteToPrompt: (text) => this.pasteCustomPromptText(text),
+      setPromptText: (text) => this.setCustomPromptText(text),
+    };
+    let result: VimCustomActionResult;
+    try {
+      result = await handler({ selection, host });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.notifyCustomAction(`custom action failed: ${message}`, "error");
+      return;
+    }
+    this.applyCustomActionResult(selection, result);
+  }
+
+  private readTranscriptSelection(): VimCustomActionSelection | undefined {
+    const text = readTranscriptSelection(this.tui);
+    return text === undefined ? undefined : { source: "transcript", text };
+  }
+
+  private notifyCustomAction(message: string, level: "info" | "warning" | "error" = "info"): void {
+    this.addRuntimeMessage({ kind: level === "error" ? "error" : "info", text: message });
+    this.tui.requestRender();
+  }
+
+  private pasteCustomPromptText(text: string): void {
+    if (text.length === 0) return;
+    this.insertTextAtCursor(text);
+    this.invalidate();
+    this.tui.requestRender();
+  }
+
+  private setCustomPromptText(text: string): void {
+    this.setText(text);
+    this.invalidate();
+    this.tui.requestRender();
+  }
+
+  private applyCustomActionResult(
+    selection: VimCustomActionSelection | undefined,
+    result: VimCustomActionResult,
+  ): void {
+    if (!result || typeof result !== "object") return;
+    if (typeof result.replace === "string") {
+      this.replaceCustomSelection(selection, result.replace);
+    }
+    if (typeof result.pasteToPrompt === "string") {
+      this.pasteCustomPromptText(result.pasteToPrompt);
+    }
+    if (typeof result.setPromptText === "string") {
+      this.setCustomPromptText(result.setPromptText);
+    }
+    if (typeof result.copy === "string") this.copyClipboard(result.copy);
+    if (result.notify !== undefined) {
+      const notice: VimCustomActionNotify = result.notify;
+      if (typeof notice === "string") this.notifyCustomAction(notice);
+      else if (notice && typeof notice.text === "string") {
+        this.notifyCustomAction(notice.text, notice.level ?? "info");
+      }
+    }
+  }
+
+  private replaceCustomSelection(
+    selection: VimCustomActionSelection | undefined,
+    replacement: string,
+  ): void {
+    if (!selection || selection.source !== "prompt") {
+      this.notifyCustomAction("custom action: no prompt selection to replace", "error");
+      return;
+    }
+    if (this.getText() !== selection.documentText) {
+      this.notifyCustomAction("custom action: prompt changed; replacement skipped", "error");
+      return;
+    }
+    if (selection.kind === "block" && replacement.includes("\n")) {
+      this.notifyCustomAction("custom action: block replacement must be single-line", "error");
+      return;
+    }
+    const result = replaceVisualSelectionWithText(
+      selection.documentText,
+      selection.anchor,
+      selection.active,
+      selection.kind,
+      replacement,
+    );
+    this.applyEdit(result);
+    this.tui.requestRender();
   }
 
   private readClipboardAndPaste(

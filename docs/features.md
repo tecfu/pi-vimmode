@@ -995,7 +995,7 @@ Pi remains owner of app-level shortcuts.
 
 ## Configuration features
 
-Most keys map to semantic actions through `piVimMode.keymap`; settings do not add arbitrary Vim grammar. Optional `piVimMode.leader` and trusted `vim.g.mapleader` settings expand leading `<leader>` mapping keys with one final global/JS/project value. Advanced users can add trusted global JS keybindings in `~/.pi/agent/pi-vimmode.config.js` with `vim.keymap.set(mode, key, vim.prompt.<builtin>(args?))` or simple replay mappings such as `vim.keymap.set("n", "zz", "llll")`.
+Most keys map to semantic actions through `piVimMode.keymap`; settings do not add arbitrary Vim grammar. Optional `piVimMode.leader` and trusted `vim.g.mapleader` settings expand leading `<leader>` mapping keys with one final global/JS/project value. Advanced users can add trusted global JS keybindings in `~/.pi/agent/pi-vimmode.config.js` with `vim.keymap.set(mode, key, vim.prompt.<builtin>(args?))` or simple replay mappings such as `vim.keymap.set("n", "zz", "llll")`. Trusted global JS can also bind a normal/visual function target to highlighted prompt or fullscreen transcript output text; handlers receive selection context and `host` helpers, may return prompt replacements or side-effect results, and are caught and reported as runtime messages. Use a normal or `["n", "v"]` mapping to reach fullscreen output selections; visual mode in the prompt supplies prompt-buffer selections. JSON settings remain declarative and cannot define functions.
 
 Examples of configurable features:
 

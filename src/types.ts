@@ -262,8 +262,10 @@ export type VimFiniteActionId =
   | `textObject.target.${VimTextObjectTarget}`
   | BindablePromptTransformActionId;
 
+export type VimCustomActionId = `custom.${string}`;
+
 export type VimScopedKeymapBinding = {
-  actionId: VimFiniteActionId;
+  actionId: VimFiniteActionId | VimCustomActionId;
   key: string;
   modes: readonly VimMappingScope[];
   args?: Readonly<Record<string, unknown>>;

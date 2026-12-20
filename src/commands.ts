@@ -61,6 +61,7 @@ export type SemanticCommandResult =
       args: PromptTransform;
       count?: number;
     }
+  | { type: "customAction"; actionId: string; count?: number }
   | { type: "charCommand"; command: VimCommandAction; char: string; count?: number }
   | { type: "lineCommand"; operator: VimOperatorAction; count?: number }
   | {
@@ -121,7 +122,8 @@ type Binding =
       actionId: BindablePromptTransformActionId;
       args: PromptTransform;
       modes?: readonly VimActionBindingMode[];
-    };
+    }
+  | { sequence: string; kind: "custom"; actionId: string };
 
 type ActionBinding = Extract<Binding, { kind: "action" }>;
 
@@ -550,6 +552,9 @@ function scopedBinding(
 ): Binding | undefined {
   const mapping = mode ? scopedKeymapBindingFor(keymap, sequence, mode) : undefined;
   if (!mapping) return undefined;
+  if (mapping.actionId.startsWith("custom.")) {
+    return { sequence, kind: "custom", actionId: mapping.actionId };
+  }
   const [family, ...parts] = mapping.actionId.split(".");
   const action = parts.join(".");
   if (family === "operator")
@@ -1405,6 +1410,26 @@ function resolveAfterOperator(
   return { type: "invalid" };
 }
 
+function resolutionForExactBinding(
+  binding: Binding,
+  key: string,
+  count?: number,
+): SemanticCommandResult {
+  if (binding.kind === "operator")
+    return { type: "pending", pending: count ? encodeCountPending(String(count), key) : key };
+  if (binding.kind === "motion") return { type: "motion", motion: binding.motion, count };
+  if (binding.kind === "command") {
+    if (CHAR_ARGUMENT_COMMANDS.has(binding.command)) {
+      return { type: "pending", pending: encodeCharCommandPending(binding.command, count) };
+    }
+    return { type: "command", command: binding.command, count };
+  }
+  if (binding.kind === "action") {
+    return { type: "action", actionId: binding.actionId, args: binding.args, count };
+  }
+  return { type: "customAction", actionId: binding.actionId, count };
+}
+
 function resolveWithoutPending(
   key: string,
   keymap: ResolvedVimKeymap,
@@ -1416,19 +1441,7 @@ function resolveWithoutPending(
   if (hasLongerPrefix(key, keymap, mode))
     return { type: "pending", pending: count ? encodeCountPending(String(count), key) : key };
   const binding = exactBinding(key, keymap, mode);
-  if (binding?.kind === "operator")
-    return { type: "pending", pending: count ? encodeCountPending(String(count), key) : key };
-  if (binding?.kind === "motion") return { type: "motion", motion: binding.motion, count };
-  if (binding?.kind === "command") {
-    if (CHAR_ARGUMENT_COMMANDS.has(binding.command)) {
-      return { type: "pending", pending: encodeCharCommandPending(binding.command, count) };
-    }
-    return { type: "command", command: binding.command, count };
-  }
-  if (binding?.kind === "action") {
-    return { type: "action", actionId: binding.actionId, args: binding.args, count };
-  }
-  return { type: "none" };
+  return binding ? resolutionForExactBinding(binding, key, count) : { type: "none" };
 }
 
 function resolveCountPending(
@@ -1468,6 +1481,7 @@ function resolveCombinedPending(
   if (binding?.kind === "operator") return { type: "pending", pending: combined };
   if (binding?.kind === "action")
     return { type: "action", actionId: binding.actionId, args: binding.args };
+  if (binding?.kind === "custom") return { type: "customAction", actionId: binding.actionId };
   return { type: "invalid" };
 }
 

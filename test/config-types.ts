@@ -2,6 +2,7 @@ import type {
   VimActionDescriptor,
   VimConfig,
   VimConfigApi,
+  VimCustomActionHandler,
   VimModeAlias,
 } from "../src/vim-config.d.ts";
 
@@ -73,6 +74,12 @@ const helper = (vim: VimConfigApi): void => {
   vim.promptTransforms.commands = { quote: ["quoteit"] };
 
   const descriptor: VimActionDescriptor = vim.action.operator.delete();
+  const customHandler: VimCustomActionHandler = async ({ selection, host }) => {
+    if (selection?.source === "prompt") return { replace: selection.text.toUpperCase() };
+    if (selection?.source === "transcript") host.copy(selection.text);
+    host.notify("done");
+  };
+  vim.keymap.set("v", "<leader>c", customHandler, { desc: "Custom selection action" });
   vim.keymap.set("n", "dd", descriptor);
   vim.keymap.set("o", "w", vim.action.motion.wordForward());
   vim.keymap.set("n", "x", vim.action.command.deleteChar());
