@@ -247,6 +247,7 @@ type ExpectedScopes<Id extends DeclaredActionIds> = Id extends "escape"
                   | "command.repeatSearch"
                   | "command.repeatSearchReverse"
                   | "command.startExCommand"
+                  | "command.getDefinition"
               ? NormalVisualScopes
               : Id extends `command.${string}` | `macro.${string}`
                 ? readonly ["normal"]

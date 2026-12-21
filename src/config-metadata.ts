@@ -110,6 +110,7 @@ type PublicActionScopes<Id extends VimFiniteActionId> = Id extends "escape"
                   | "command.repeatSearch"
                   | "command.repeatSearchReverse"
                   | "command.startExCommand"
+                  | "command.getDefinition"
               ? NormalVisualScopes
               : Id extends `command.${string}` | `macro.${string}`
                 ? readonly ["normal"]

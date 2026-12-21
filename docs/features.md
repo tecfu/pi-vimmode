@@ -521,6 +521,7 @@ Supported actions:
 - `u` lowercases, `U` uppercases, and `~` toggles selected character case; each returns normal without writing registers.
 - `>` / `<` indents or dedents every touched line and returns normal.
 - `:` opens Ex command-line with `'<,'>` prefilled.
+- `gd` asks the `delegate` subagent for the selected text's definition and opens the result in a read-only popup; this uses `command.getDefinition` and requires `pi-subagents`.
 - `"{a-z}` / `"{A-Z}` targets next yank/delete/change with named register.
 
 Example:
@@ -575,6 +576,8 @@ Alt-b jj I- Esc
 ```
 
 Adds `-` before the selected block column on three lines.
+
+`gd` works in visual-char, visual-line, and visual-block modes as well as normal mode with a fullscreen transcript selection; it sends the selected text to the `delegate` subagent and opens the definition in a read-only popup. The legacy `gu`, `gU`, and `g~` visual operator sequences are intentionally unbound in visual modes; use `u`, `U`, and `~`.
 
 ## Visual reselection (gv)
 
@@ -995,7 +998,7 @@ Pi remains owner of app-level shortcuts.
 
 ## Configuration features
 
-Most keys map to semantic actions through `piVimMode.keymap`; settings do not add arbitrary Vim grammar. Optional `piVimMode.leader` and trusted `vim.g.mapleader` settings expand leading `<leader>` mapping keys with one final global/JS/project value. Advanced users can add trusted global JS keybindings in `~/.pi/agent/pi-vimmode.config.js` with `vim.keymap.set(mode, key, vim.prompt.<builtin>(args?))` or simple replay mappings such as `vim.keymap.set("n", "zz", "llll")`. Trusted global JS can also bind a normal/visual function target to highlighted prompt or fullscreen transcript output text; handlers receive selection context and `host` helpers, may return prompt replacements or side-effect results, and are caught and reported as runtime messages. Use a normal or `["n", "v"]` mapping to reach fullscreen output selections; visual mode in the prompt supplies prompt-buffer selections. JSON settings remain declarative and cannot define functions.
+Most keys map to semantic actions through `piVimMode.keymap`; settings do not add arbitrary Vim grammar. Optional `piVimMode.leader` and trusted `vim.g.mapleader` settings expand leading `<leader>` mapping keys with one final global/JS/project value. Advanced users can add trusted global JS keybindings in `~/.pi/agent/pi-vimmode.config.js` with `vim.keymap.set(mode, key, vim.prompt.<builtin>(args?))` or simple replay mappings such as `vim.keymap.set("n", "zz", "llll")`. Trusted global JS can also bind a normal/visual function target to highlighted prompt or fullscreen transcript output text; handlers receive selection context and `host` helpers (including `showPopup`), may return prompt replacements or side-effect results, and are caught and reported as runtime messages. Use a normal or `["n", "v"]` mapping to reach fullscreen output selections; visual mode in the prompt supplies prompt-buffer selections. JSON settings remain declarative and cannot define functions.
 
 Examples of configurable features:
 

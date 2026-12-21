@@ -256,6 +256,8 @@ export type VimEditorOptions = {
   queueSource?: QueueManagerSource;
   /** URLs found in the chat transcript, for transcript-window link hints. */
   transcriptLinks?: () => readonly string[];
+  /** Built-in custom actions supplied by the extension lifecycle. */
+  builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
 };
 
 export type ResetTerminalCursorStyleOptions = {
@@ -288,6 +290,7 @@ export class VimEditor extends CustomEditor {
   private readonly queueSource?: QueueManagerSource;
   private readonly transcriptLinks?: () => readonly string[];
   private readonly customActions?: ReadonlyMap<string, VimCustomActionHandler>;
+  private readonly builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
   private linkHintsOverlay: OverlayHandle | undefined;
   /** Set when insert-mode Ctrl-W is held back, awaiting w/Ctrl-W or a fallback delete-word. */
   private pendingInsertWindowKey = false;
@@ -315,6 +318,7 @@ export class VimEditor extends CustomEditor {
     this.queueSource = vimOptions?.queueSource;
     this.transcriptLinks = vimOptions?.transcriptLinks;
     this.customActions = configuration?.customActions;
+    this.builtinCustomActions = vimOptions?.builtinCustomActions;
     this.modalState = createModalState(this.options.startMode);
     this.originalHardwareCursorVisible = this.getHardwareCursorVisibility();
     this.applyTerminalCursorStyle(cursorStyleForMode(this.options, this.modalState.mode));
@@ -782,7 +786,7 @@ export class VimEditor extends CustomEditor {
     actionId: string,
     capturedSelection?: VimCustomActionSelection,
   ): Promise<void> {
-    const handler = this.customActions?.get(actionId);
+    const handler = this.customActions?.get(actionId) ?? this.builtinCustomActions?.get(actionId);
     if (!handler) {
       this.notifyCustomAction(`custom action unavailable: ${actionId}`, "error");
       return;
@@ -793,6 +797,7 @@ export class VimEditor extends CustomEditor {
       copy: (text) => this.copyClipboard(text),
       pasteToPrompt: (text) => this.pasteCustomPromptText(text),
       setPromptText: (text) => this.setCustomPromptText(text),
+      showPopup: (title, text) => this.showCustomPopup(title, text),
     };
     let result: VimCustomActionResult;
     try {
@@ -808,6 +813,13 @@ export class VimEditor extends CustomEditor {
   private readTranscriptSelection(): VimCustomActionSelection | undefined {
     const text = readTranscriptSelection(this.tui);
     return text === undefined ? undefined : { source: "transcript", text };
+  }
+
+  private showCustomPopup(title: string, text: string): void {
+    const lines = text.split(/\r?\n/);
+    while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
+    if (lines.length === 0) lines.push("(no output)");
+    this.openReadOnlyPopup({ title, lines, source: "definition", scrollOffset: 0 });
   }
 
   private notifyCustomAction(message: string, level: "info" | "warning" | "error" = "info"): void {

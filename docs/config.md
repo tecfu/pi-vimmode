@@ -619,6 +619,16 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Default keys: `f`
 - Compatibility aliases: none
 
+#### `command.getDefinition`
+
+<a id="config-action-command-getDefinition"></a>
+
+- Canonical factory: `vim.action.command.getDefinition()`
+- Supported mapping scopes: `normal`, `visual`, `visualLine`, `visualBlock`
+- Arguments: none
+- Default keys: `gd`
+- Compatibility aliases: none
+
 #### `command.hintLinks`
 
 <a id="config-action-command-hintLinks"></a>
@@ -1728,6 +1738,8 @@ Targets are opaque [`vim.action.*`](#generated-actions) descriptors, compatible 
 
 Mappings use source order. Exact later mappings replace earlier same-scope mappings. Executable same-scope prefix conflicts warn and reject conflicting mapping because no timeout exists. Literal replay works only in normal/visual scopes, stays within macro replay limit, and never recursively expands mappings. `null` unmaps exact keys in selected scopes.
 
+The built-in `command.getDefinition` action defaults to `gd` in normal and visual modes. It asks a foreground `delegate` subagent to define the selected prompt text (or the active fullscreen transcript selection in normal mode) and shows the answer in a read-only popup. It requires `pi-subagents`.
+
 Options accept only `{ allowProtected?: boolean, desc?: string }`. Protected Pi shortcuts warn unless mapping sets `allowProtected: true`; override only claims pi-vimmode ownership and cannot make terminal or Pi deliver an indistinguishable key. Insert mappings accept finite insert actions only and defer to Pi while autocomplete is active.
 Options accept only `{ allowProtected?: boolean, desc?: string }`. Protected Pi shortcuts warn unless mapping sets `allowProtected: true`; override only claims pi-vimmode ownership and cannot make terminal or Pi deliver an indistinguishable key. Insert mappings accept finite insert actions only and defer to Pi while autocomplete is active.
 
@@ -1754,7 +1766,7 @@ Selection context:
 - Prompt visual selection: `{ source: "prompt", mode, kind, text, lines, anchor, active, documentText }`, captured with characterwise, linewise, or blockwise extraction before visual mode exits to normal.
 - Output selection: `{ source: "transcript", text }` from Pi's fullscreen renderer when a selection is active. Bind the function in normal mode (or `["n", "v"]`) for this path: visual mode in the prompt window captures the prompt selection instead. In regular TUI mode the terminal owns the selection, so no transcript selection is available unless the user copies it.
 
-`host` provides `notify(message, level?)`, `copy(text)`, `pasteToPrompt(text)`, and `setPromptText(text)`. Handlers may also return `{ replace, notify, copy, pasteToPrompt, setPromptText }`; `replace` applies only to a prompt selection and is skipped with a runtime message if the prompt changed while an async handler ran. Handlers may be synchronous or asynchronous, and thrown or rejected errors become bounded runtime messages. Output selections are read-only; replacement applies only to prompt selections.
+`host` provides `notify(message, level?)`, `copy(text)`, `pasteToPrompt(text)`, `setPromptText(text)`, and `showPopup(title, text)`. Handlers may also return `{ replace, notify, copy, pasteToPrompt, setPromptText }`; `replace` applies only to a prompt selection and is skipped with a runtime message if the prompt changed while an async handler ran. Handlers may be synchronous or asynchronous, and thrown or rejected errors become bounded runtime messages. Output selections are read-only; replacement applies only to prompt selections.
 
 Set `vim.g.mapleader` or `vim.leader` to one printable character or `null`. `<leader>` is supported only at mapping-key start. Final leader resolves after project JSON, then expands every retained leader mapping. Replay targets never expand `<leader>`.
 

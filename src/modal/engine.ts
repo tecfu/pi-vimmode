@@ -56,6 +56,7 @@ import {
   type VimConfigPlan,
 } from "../config.ts";
 import { protectedShortcutForKey } from "../customization.ts";
+import { DEFINITION_ACTION_ID } from "../definition-subagent.ts";
 import { appendMappingToken } from "../mapping-scopes.ts";
 import { scrollHelpPopup } from "../read-only-popup.ts";
 import { applyPromptTransformAction, applyVisualPromptTransformAction } from "./actions.ts";
@@ -594,6 +595,13 @@ function applyNormalCommandResolution(
     return invalidate({ ...state, pending: undefined, pendingEasymotion: { kind: "char" } });
   if (result.command === "hintLinks")
     return withEffects(clearPending(state), [{ type: "showLinkHints" }, { type: "invalidate" }]);
+  if (result.command === "getDefinition") {
+    if (state.pendingRegister) return invalidate(clearPending(state));
+    return withEffects(clearPending(state), [
+      { type: "invokeCustomAction", actionId: DEFINITION_ACTION_ID },
+      { type: "invalidate" },
+    ]);
+  }
   return applyCommand(state, snapshot, options, result.command, result.count);
 }
 
@@ -923,6 +931,8 @@ function applyVisualCommand(
   options: ModalOptions,
   command: Extract<SemanticCommandResult, { type: "command" }>["command"],
 ): ModalUpdate {
+  if (command === "getDefinition")
+    return applyVisualCustomAction(state, snapshot, options, DEFINITION_ACTION_ID);
   const registerAware = command === "deleteChar" || command === "pasteAfter";
   if (state.pendingRegister && !registerAware) return invalidate(clearPending(state));
   const modeCommand = applyVisualModeCommand(state, snapshot, options, command);

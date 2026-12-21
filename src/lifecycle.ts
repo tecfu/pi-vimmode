@@ -13,6 +13,11 @@ import {
   type VimConfigPaths,
   type VimRuntimeConfiguration,
 } from "./config.ts";
+import {
+  createDefinitionAction,
+  DEFINITION_ACTION_ID,
+  hasSubagentTool,
+} from "./definition-subagent.ts";
 import { PromptQueue, type PromptQueueFacade, type QueuedPrompt } from "./prompt-queue.ts";
 import { loadPromptUndo, savePromptUndo } from "./prompt-undo-store.ts";
 import { PromptUndoTree } from "./prompt-undo-tree.ts";
@@ -171,6 +176,10 @@ type EditorState = {
   currentShutdown?: () => void;
   /** URL provider for transcript-window link hints, bound to the live session context. */
   currentTranscriptLinks?: () => readonly string[];
+  /** Context for built-in custom actions such as get-definition. */
+  currentContext?: ExtensionContext;
+  /** Built-in handlers available in every editor alongside trusted JS custom actions. */
+  builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
   queueMessage?: (text: string) => void;
   queueModeChange?: (active: boolean) => void;
   /** Prompts entered while queue mode is on; Pi only ever sees the head. */
@@ -196,6 +205,7 @@ type EditorState = {
 };
 
 function finishInstall(state: EditorState, ctx: ExtensionContext, force = false): void {
+  state.currentContext = ctx;
   state.currentShutdown = () => ctx.shutdown();
   state.currentTranscriptLinks = () =>
     extractTranscriptLinks(
@@ -283,6 +293,7 @@ function createEditorState(dependencies: VimLifecycleDependencies): EditorState 
       queue: state.queueFacade,
       queueSource: state.queueSource,
       transcriptLinks: () => state.currentTranscriptLinks?.() ?? [],
+      builtinCustomActions: state.builtinCustomActions,
     });
     state.editors.add(editor);
     if (state.agentBusy) editor.setAgentBusy(true);
@@ -589,11 +600,26 @@ function registerVimCommand(pi: ExtensionAPI, state: EditorState): void {
   });
 }
 
+function installBuiltinCustomActions(state: EditorState, pi: ExtensionAPI): void {
+  if (!pi.events) return;
+  state.builtinCustomActions = new Map([
+    [
+      DEFINITION_ACTION_ID,
+      createDefinitionAction({
+        events: pi.events,
+        cwd: () => state.currentContext?.cwd,
+        available: () => hasSubagentTool(pi),
+      }),
+    ],
+  ]);
+}
+
 export function registerVimLifecycle(
   pi: ExtensionAPI,
   dependencies: VimLifecycleDependencies = {},
 ): void {
   const state = createEditorState(dependencies);
+  installBuiltinCustomActions(state, pi);
   state.queueFacade = state.queue.facade((prompt) => state.deliverPrompt?.(prompt) ?? false);
   state.deliverPrompt = (prompt) => deliverPromptAsFollowUp(pi, prompt);
   // Queue mode owns the list: submits land here, and one prompt per settle goes
@@ -660,6 +686,7 @@ export function registerVimLifecycle(
     state.config.invalidate();
     state.installGeneration += 1;
     state.currentShutdown = undefined;
+    state.currentContext = undefined;
     state.currentTranscriptLinks = undefined;
     state.previousEditorFactory = undefined;
     state.hasInstalledFactory = false;

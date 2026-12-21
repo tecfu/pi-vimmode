@@ -128,6 +128,7 @@ const COMMAND_DESCRIPTIONS: Record<VimCommandAction, string> = {
   toggleQueueMode: "toggle queue mode for follow-up submits",
   showQueue: "open the queued prompt manager (active while queue mode is on)",
   hintLinks: "open labeled link hints for transcript and prompt URLs",
+  getDefinition: "get the definition of selected text with a subagent",
 };
 
 const MOTION_DESCRIPTIONS: Record<VimMotionAction, string> = {

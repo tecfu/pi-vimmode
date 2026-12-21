@@ -14,6 +14,7 @@ import {
   yankVisualSelection,
 } from "../buffer.ts";
 import {
+  clearPending,
   delegate,
   editState,
   editStateAndEffects,
@@ -80,6 +81,9 @@ export function applyVisualOperator(
   operator: VimOperatorAction,
   count = 1,
 ): ModalUpdate {
+  if (operator === "lowercase" || operator === "uppercase" || operator === "toggleCase") {
+    return invalidate(clearPending(state));
+  }
   const shiftAction = shiftActionForOperator(operator);
   if (shiftAction) return shiftVisualSelection(state, snapshot, options, shiftAction, count);
   if (operator === "yank") {

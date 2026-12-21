@@ -10,7 +10,8 @@ export type ReadOnlyPopupSource =
   | "vimdoctor"
   | "messages"
   | "inspect"
-  | "changelog";
+  | "changelog"
+  | "definition";
 
 export type ReadOnlyPopup = {
   title: string;

@@ -40,6 +40,7 @@ function createTui(selection?: {
   getActiveSelectionText?: () => string | undefined;
 }) {
   const writes: string[] = [];
+  const overlays: unknown[] = [];
   const tui = {
     terminal: {
       rows: 24,
@@ -47,7 +48,8 @@ function createTui(selection?: {
       write: (data: string) => writes.push(data),
     },
     requestRender() {},
-    showOverlay() {
+    showOverlay(component: unknown) {
+      overlays.push(component);
       return {
         hide() {},
         setHidden() {},
@@ -67,7 +69,7 @@ function createTui(selection?: {
     setShowHardwareCursor() {},
     ...selection,
   } as any;
-  return { tui, writes };
+  return { tui, writes, overlays };
 }
 
 type ConfigFixture = {
@@ -93,6 +95,7 @@ async function configuredEditor(
     hasActiveSelection?: () => boolean;
     getActiveSelectionText?: () => string | undefined;
   },
+  builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>,
 ) {
   const f = fixture();
   f.write(source);
@@ -108,7 +111,7 @@ async function configuredEditor(
     editorTheme,
     editorKeybindings,
     { plan, diagnostics: { warnings: resolved.warnings }, customActions: resolved.customActions },
-    {},
+    { builtinCustomActions },
   );
   return { editor, loaded, resolved, fixture: f, tuiState };
 }
@@ -454,5 +457,85 @@ export default (vim) => {
     expect(second.customActions.get("custom.1")).not.toBe(firstHandler);
   } finally {
     f.cleanup();
+  }
+});
+
+test("maps gd in normal and visual modes to the definition action", async () => {
+  const seen: Array<VimCustomActionSelection | undefined> = [];
+  const builtin = new Map<string, VimCustomActionHandler>([
+    [
+      "custom.definition",
+      ({ selection, host }) => {
+        seen.push(selection);
+        host.showPopup("Definition: test", "line 1\nline 2");
+      },
+    ],
+  ]);
+  const configured = await configuredEditor(
+    `export default () => {};`,
+    { startMode: "normal" },
+    {
+      hasActiveSelection: () => true,
+      getActiveSelectionText: () => "output symbol",
+    },
+    builtin,
+  );
+  try {
+    const { editor, tuiState } = configured;
+    editor.handleInput("g");
+    editor.handleInput("d");
+    await flushAsyncAction();
+    expect(seen[0]).toEqual({ source: "transcript", text: "output symbol" });
+
+    editor.setText("alpha beta");
+    editor.handleInput("0");
+    editor.handleInput("v");
+    editor.handleInput("l");
+    editor.handleInput("l");
+    editor.handleInput("g");
+    editor.handleInput("d");
+    await flushAsyncAction();
+    expect(seen[1]).toMatchObject({
+      source: "prompt",
+      mode: "visual",
+      kind: "char",
+      text: "alp",
+      anchor: { line: 0, col: 0 },
+      active: { line: 0, col: 2 },
+    });
+    expect(editor.getVimMode()).toBe("normal");
+    expect(tuiState.overlays).toHaveLength(2);
+    const rendered = (tuiState.overlays[0] as { render(width: number): string[] })
+      .render(80)
+      .join("\n");
+    expect(rendered).toContain("Definition: test");
+    expect(rendered).toContain("line 1");
+    expect(rendered).toContain("line 2");
+  } finally {
+    configured.fixture.cleanup();
+  }
+});
+
+test("does not delete the selection for visual gu, gU, or g~", async () => {
+  for (const sequence of [
+    ["g", "u"],
+    ["g", "U"],
+    ["g", "~"],
+  ] as const) {
+    const configured = await configuredEditor(`export default () => {};`, {
+      startMode: "normal",
+    });
+    try {
+      const { editor } = configured;
+      editor.setText("ABC");
+      editor.handleInput("0");
+      editor.handleInput("v");
+      editor.handleInput("l");
+      for (const key of sequence) editor.handleInput(key);
+      expect(editor.getText()).toBe("ABC");
+      expect(editor.getVimMode()).toBe("visual");
+    } finally {
+      configured.fixture.cleanup();
+    }
   }
 });

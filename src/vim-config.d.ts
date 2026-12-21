@@ -111,7 +111,8 @@ export type VimCommandAction =
   | "easymotion"
   | "toggleQueueMode"
   | "showQueue"
-  | "hintLinks";
+  | "hintLinks"
+  | "getDefinition";
 export type VimMacroAction = "record" | "play";
 export type VimMarkAction = "set" | "jumpExact" | "jumpLine";
 export type VimInsertAction =
@@ -187,6 +188,7 @@ export type VimCustomActionHost = {
   copy(text: string): void;
   pasteToPrompt(text: string): void;
   setPromptText(text: string): void;
+  showPopup(title: string, text: string): void;
 };
 export type VimCustomActionSelection =
   | {

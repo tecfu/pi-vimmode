@@ -102,7 +102,8 @@ export type VimCommandAction =
   | "easymotion"
   | "toggleQueueMode"
   | "showQueue"
-  | "hintLinks";
+  | "hintLinks"
+  | "getDefinition";
 
 export type VimTextObjectKind = "inner" | "around";
 

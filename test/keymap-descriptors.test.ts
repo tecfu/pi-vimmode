@@ -107,6 +107,7 @@ const expectedCommands = [
   "toggleQueueMode",
   "showQueue",
   "hintLinks",
+  "getDefinition",
 ];
 const expectedTextObjectTargets = [
   "word",

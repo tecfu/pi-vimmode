@@ -36,6 +36,7 @@ export type VimCustomActionHost = {
   copy(text: string): void;
   pasteToPrompt(text: string): void;
   setPromptText(text: string): void;
+  showPopup(title: string, text: string): void;
 };
 
 export type VimCustomActionResult = void | {

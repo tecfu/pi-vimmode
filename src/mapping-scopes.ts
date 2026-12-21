@@ -137,6 +137,7 @@ const VISUAL_COMMANDS = new Set([
   "repeatSearch",
   "repeatSearchReverse",
   "startExCommand",
+  "getDefinition",
 ]);
 
 const OPERATOR_PENDING_SCOPES = [...NORMAL_AND_VISUAL_SCOPES, "operatorPending"] as const;
