@@ -35,6 +35,19 @@ function trimTrailingUrl(url: string): string {
   }
 }
 
+export type BareUrlSpan = { index: number; length: number; url: string };
+
+/** Bare http(s) URLs in `text`, with their character offsets and trimmed lengths. */
+export function findBareUrlSpans(text: string): BareUrlSpan[] {
+  const spans: BareUrlSpan[] = [];
+  for (const match of text.matchAll(BARE_URL_RE)) {
+    const url = trimTrailingUrl(match[0]);
+    if (url.length === 0) continue;
+    spans.push({ index: match.index ?? 0, length: url.length, url });
+  }
+  return spans;
+}
+
 /** Every http(s) URL in `text`, in order of appearance, duplicates removed. */
 export function extractLinksFromText(text: string): string[] {
   const found: { index: number; url: string }[] = [];

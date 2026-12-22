@@ -60,13 +60,14 @@ import {
   type VimRuntimeConfiguration,
 } from "./config.ts";
 import { suggestExCommands } from "./ex.ts";
+import { findVisibleLinkTargets, readTranscriptScreenLines } from "./inline-link-hints.ts";
 import {
   canShowReadOnlyPopup,
   READ_ONLY_POPUP_MIN_WIDTH,
   ReadOnlyPopupOverlayComponent,
 } from "./keybinding-discovery-overlay.ts";
-import { LinkHintsOverlayComponent } from "./link-hints-overlay.ts";
-import { keyMatches } from "./modal/core.ts";
+import { InlineLinkHintLabelComponent, LinkHintsOverlayComponent } from "./link-hints-overlay.ts";
+import { keyMatches, keySequence } from "./modal/core.ts";
 import {
   canFastDelegateInsertInput,
   handleModalInput,
@@ -292,6 +293,7 @@ export class VimEditor extends CustomEditor {
   private readonly customActions?: ReadonlyMap<string, VimCustomActionHandler>;
   private readonly builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
   private linkHintsOverlay: OverlayHandle | undefined;
+  private inlineLinkHints: { keyed: Map<string, string>; handles: OverlayHandle[] } | undefined;
   /** Set when insert-mode Ctrl-W is held back, awaiting w/Ctrl-W or a fallback delete-word. */
   private pendingInsertWindowKey = false;
 
@@ -385,6 +387,7 @@ export class VimEditor extends CustomEditor {
     }
     this.modalState = reset;
     this.restoreCursor(cursor);
+    this.hideInlineLinkHints();
     this.helpOverlay?.hide();
     this.helpOverlay = undefined;
     this.queueOverlay?.hide();
@@ -410,6 +413,7 @@ export class VimEditor extends CustomEditor {
   setQueueMode(active: boolean): void {
     if (this.queueMode === active) return;
     this.queueMode = active;
+    this.hideInlineLinkHints();
     this.queueOverlay?.hide();
     this.queueOverlay = undefined;
     this.invalidate();
@@ -433,6 +437,7 @@ export class VimEditor extends CustomEditor {
   }
 
   override handleInput(data: string): void {
+    if (this.handleInlineLinkHintInput(data)) return;
     if (this.handleInsertWindowKey(data)) return;
     const keymap = keymapForOptions(this.options);
     if (
@@ -771,6 +776,7 @@ export class VimEditor extends CustomEditor {
         void this.invokeCustomAction(effect.actionId, effect.selection);
         return;
       case "shutdown":
+        this.hideInlineLinkHints();
         this.onShutdown?.();
         return;
     }
@@ -950,8 +956,7 @@ export class VimEditor extends CustomEditor {
   }
 
   private openLinkHints(): void {
-    this.linkHintsOverlay?.hide();
-    this.linkHintsOverlay = undefined;
+    this.closeLinkHints();
     const urls = mergeLinkLists(
       this.transcriptLinks?.() ?? [],
       extractLinksFromText(this.getText()),
@@ -969,6 +974,10 @@ export class VimEditor extends CustomEditor {
               : "Link hints unavailable: terminal too small",
         },
       };
+      this.invalidate();
+      return;
+    }
+    if (this.openInlineLinkHints(urls)) {
       this.invalidate();
       return;
     }
@@ -997,6 +1006,71 @@ export class VimEditor extends CustomEditor {
     this.invalidate();
   }
 
+  private closeLinkHints(): void {
+    this.linkHintsOverlay?.hide();
+    this.linkHintsOverlay = undefined;
+    this.hideInlineLinkHints();
+  }
+
+  private hideInlineLinkHints(): void {
+    const active = this.inlineLinkHints;
+    this.inlineLinkHints = undefined;
+    if (!active) return;
+    for (const handle of active.handles) handle.hide();
+  }
+
+  private handleInlineLinkHintInput(data: string): boolean {
+    const active = this.inlineLinkHints;
+    if (!active) return false;
+    if (keyMatches(data, "escape")) {
+      this.hideInlineLinkHints();
+      this.tui.requestRender();
+      return true;
+    }
+    if (keyMatches(data, "ctrl+c") || keyMatches(data, "ctrl+g")) {
+      this.hideInlineLinkHints();
+      this.tui.requestRender();
+      return false;
+    }
+    const key = keySequence(data);
+    if (key !== undefined && key.length === 1) {
+      const url = active.keyed.get(key);
+      if (url !== undefined) {
+        this.hideInlineLinkHints();
+        this.applyLinkSelection(url);
+        this.tui.requestRender();
+        return true;
+      }
+    }
+    return true;
+  }
+
+  private openInlineLinkHints(urls: readonly string[]): boolean {
+    const lines = readTranscriptScreenLines(this.tui);
+    if (!lines || lines.length === 0) return false;
+    const targets = findVisibleLinkTargets(lines, { allowedUrls: new Set(urls) });
+    if (targets.length === 0) return false;
+    const handles: OverlayHandle[] = [];
+    const keyed = new Map<string, string>();
+    for (const target of targets) {
+      keyed.set(target.label, target.url);
+      const handle = this.tui.showOverlay(
+        new InlineLinkHintLabelComponent(target.label, this.overlayTheme),
+        {
+          row: target.row,
+          col: target.col,
+          width: 1,
+          maxHeight: 1,
+          nonCapturing: true,
+          visible: (width, height) => target.row < height && target.col < width,
+        },
+      );
+      handles.push(handle);
+    }
+    this.inlineLinkHints = { keyed, handles };
+    return true;
+  }
+
   private applyLinkSelection(url: string): void {
     const written = applyRegisterWrite(this.modalState, { type: "char", text: url });
     const { activeWindow: _window, pendingWindowPrefix: _prefix, ...promptState } = written.state;
@@ -1007,6 +1081,7 @@ export class VimEditor extends CustomEditor {
   }
 
   private openQueueManager(): void {
+    this.hideInlineLinkHints();
     this.queueOverlay?.hide();
     this.queueOverlay = undefined;
     const queue = this.queue;
@@ -1051,6 +1126,7 @@ export class VimEditor extends CustomEditor {
   }
 
   private openReadOnlyPopup(popup: ReadOnlyPopup): void {
+    this.hideInlineLinkHints();
     this.helpOverlay?.hide();
     const termWidth = this.terminalColumns();
     const termHeight = this.terminalRows();
@@ -1235,6 +1311,7 @@ export class VimEditor extends CustomEditor {
   resetTerminalCursorStyle({
     restoreHardwareCursorVisibility = true,
   }: ResetTerminalCursorStyleOptions = {}): void {
+    this.hideInlineLinkHints();
     this.lastTerminalCursorStyle = undefined;
     if (restoreHardwareCursorVisibility && this.originalHardwareCursorVisible !== undefined) {
       this.setHardwareCursorVisibility(this.originalHardwareCursorVisible);

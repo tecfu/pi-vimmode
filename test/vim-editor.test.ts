@@ -66,12 +66,22 @@ function createEditorTui(
   const overlays: Array<{ component: any; options: any; hidden: boolean }> = [];
   let hardwareCursorVisible = initialHardwareCursorVisible;
   let renderRequests = 0;
+  let transcriptScreen: { lines: string[]; viewportHeight?: number } | undefined;
   return {
     tui: {
       terminal: {
         rows: terminalSize.rows ?? 24,
         columns: terminalSize.columns,
         write: (data: string) => writes.push(data),
+      },
+      getScreenLines() {
+        return transcriptScreen ? [...transcriptScreen.lines] : undefined;
+      },
+      getPrimaryScrollView() {
+        if (!transcriptScreen) return undefined;
+        return {
+          viewportHeight: transcriptScreen.viewportHeight ?? transcriptScreen.lines.length,
+        };
       },
       requestRender() {
         renderRequests += 1;
@@ -109,6 +119,9 @@ function createEditorTui(
     overlays,
     getHardwareCursorVisible: () => hardwareCursorVisible,
     getRenderRequests: () => renderRequests,
+    setTranscriptScreen(next: { lines: string[]; viewportHeight?: number } | undefined) {
+      transcriptScreen = next;
+    },
   };
 }
 
@@ -1599,6 +1612,117 @@ test("transcript window f opens labeled link hints that open and yank the URL", 
 
   editor.handleInput("p");
   expect(editor.getText()).toBe("hellohttps://b.dev/2");
+});
+
+test("transcript window f draws inline hint labels over visible transcript links", () => {
+  const opened: string[] = [];
+  setLinkOpenerForTesting((url) => opened.push(url));
+  const { editor, overlays, setTranscriptScreen } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => ["https://a.dev/1", "https://b.dev/2"] },
+  );
+  setTranscriptScreen({
+    lines: ["header", "see https://a.dev/1 and https://b.dev/2", "prompt"],
+    viewportHeight: 2,
+  });
+  editor.setText("hello");
+
+  editor.handleInput("\x17");
+  editor.handleInput("w");
+  editor.handleInput("f");
+
+  expect(overlays).toHaveLength(2);
+  expect(overlays[0]!.options).toMatchObject({
+    row: 1,
+    col: 4,
+    width: 1,
+    maxHeight: 1,
+    nonCapturing: true,
+  });
+  expect(overlays[1]!.options).toMatchObject({
+    row: 1,
+    col: 24,
+    width: 1,
+    maxHeight: 1,
+    nonCapturing: true,
+  });
+  expect(overlays[0]!.component.render(1).join("")).toContain("a");
+  expect(overlays[1]!.component.render(1).join("")).toContain("b");
+
+  editor.handleInput("b");
+  expect(opened).toEqual(["https://b.dev/2"]);
+  expect(overlays.every((overlay) => overlay.hidden)).toBe(true);
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBeUndefined();
+
+  editor.handleInput("p");
+  expect(editor.getText()).toBe("hellohttps://b.dev/2");
+});
+
+test("escape hides inline link hints without opening a URL", () => {
+  const opened: string[] = [];
+  setLinkOpenerForTesting((url) => opened.push(url));
+  const { editor, overlays, setTranscriptScreen } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => ["https://a.dev/1"] },
+  );
+  setTranscriptScreen({ lines: ["see https://a.dev/1"], viewportHeight: 1 });
+  editor.setText("hello");
+
+  editor.handleInput("\x17");
+  editor.handleInput("w");
+  editor.handleInput("f");
+  expect(overlays).toHaveLength(1);
+
+  editor.handleInput("\x1b");
+  expect(overlays.every((overlay) => overlay.hidden)).toBe(true);
+  expect(opened).toEqual([]);
+  expect((editor as unknown as { modalState: ModalState }).modalState.activeWindow).toBe(
+    "transcript",
+  );
+});
+
+test("gf draws inline hints over visible transcript links from the prompt window", () => {
+  const opened: string[] = [];
+  setLinkOpenerForTesting((url) => opened.push(url));
+  const { editor, overlays, setTranscriptScreen } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => ["https://a.dev/1"] },
+  );
+  setTranscriptScreen({ lines: ["see https://a.dev/1"], viewportHeight: 1 });
+  editor.setText("hello");
+
+  typeKeys(editor, ["g", "f"]);
+  expect(overlays).toHaveLength(1);
+  editor.handleInput("a");
+
+  expect(opened).toEqual(["https://a.dev/1"]);
+  expect(editor.getText()).toBe("hello");
+  expect(overlays.every((overlay) => overlay.hidden)).toBe(true);
+});
+
+test("link hints fall back to the overlay list when no link is visible on screen", () => {
+  const { editor, overlays, setTranscriptScreen } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => ["https://a.dev/1"] },
+  );
+  setTranscriptScreen({ lines: ["no links here"], viewportHeight: 1 });
+  editor.setText("hello");
+
+  typeKeys(editor, ["g", "f"]);
+  expect(overlays).toHaveLength(1);
+  expect(overlays[0]!.options).toMatchObject({ anchor: "center" });
 });
 
 test("transcript window f without links reports instead of opening an overlay", () => {

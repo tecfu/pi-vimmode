@@ -426,11 +426,11 @@ pi-vimmode has two windows, switched Vim-style with the builtin `Ctrl-W` prefix:
 Keys take their meaning from the active window:
 
 - Prompt window: `f` is line-local character search, as before, and `gf` opens the links directly.
-- Transcript window: `f` opens labeled link hints for the chat output. Links come from the session transcript (assistant text and tool results) plus any URLs still in the prompt buffer, in transcript order, deduplicated. Press a label — or move with `j`/`k`/arrows and `Enter` — to open the URL in the platform browser and yank it into the unnamed register and the system clipboard; selecting also returns to the prompt window. `Esc` closes the hints; `q`, `Esc`, or `Enter` in the transcript window return to the prompt window.
+- Transcript window: `f` opens labeled link hints for the chat output. Links come from the session transcript (assistant text and tool results) plus any URLs still in the prompt buffer, in transcript order, deduplicated. Press a label to open the URL in the platform browser and yank it into the unnamed register and the system clipboard; selecting also returns to the prompt window. `Esc` closes the hints; `q`, `Esc`, or `Enter` in the transcript window return to the prompt window.
 
 `gf` opens the same hints from normal mode without switching windows, which is the discoverable path when you have not used the window prefix yet.
 
-Labels use the same `a`-`zA`-`Z` pool as EasyMotion (at most 52 links; any beyond that are reported as not shown). Because pi-vimmode cannot repaint Pi's transcript rendering, hints are presented in an overlay list rather than in place on the transcript.
+Labels use the same `a`-`zA`-`Z` pool as EasyMotion (at most 52 links). In Pi's fullscreen mode, labels are drawn directly over the first cell of each visible link in the transcript viewport, like EasyMotion labels on the prompt, and pressing a label opens that link. When no link is visible on screen or Pi does not expose its rendered transcript rows (for example regular mode), hints fall back to an overlay list of every transcript and prompt link, where `j`/`k`/arrows and `Enter` move and select, and extra links beyond 52 are reported as not shown.
 
 Confirm which build is actually loaded with `:vimmode inspect`: it names the loaded entry (`git` installs load root `index.ts`, npm installs load `dist/index.js`), that file's timestamp and size, and the feature flags this build proves are present (`features=windows,link-hints`). A stale install is otherwise indistinguishable from a feature that does not work.
 

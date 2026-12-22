@@ -37,6 +37,24 @@ function fit(text: string, width: number): string {
   return truncated + " ".repeat(Math.max(0, width - visibleWidth(truncated)));
 }
 
+/** Single-cell label drawn over a visible transcript link in fullscreen mode. */
+export class InlineLinkHintLabelComponent implements Component {
+  constructor(
+    private readonly label: string,
+    private readonly theme: EditorTheme,
+  ) {}
+
+  render(width: number): string[] {
+    if (width <= 0) return [""];
+    const themed = styleForTheme(this.theme);
+    return [fit(themed.bold(themed.fg("accent", this.label)), width)];
+  }
+
+  invalidate(): void {
+    // Rendered from the label and theme on every frame; nothing cached.
+  }
+}
+
 /**
  * Labeled list of transcript links, shown from the transcript window's `f`
  * hint. Press a label (or move with j/k/arrows and Enter) to open the URL;
