@@ -66,6 +66,7 @@ const expectedCommands = [
   "insertLineEnd",
   "openLineBelow",
   "openLineAbove",
+  "openExternalEditor",
   "visualChar",
   "visualLine",
   "visualBlock",

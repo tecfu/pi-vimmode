@@ -87,6 +87,7 @@ const COMMAND_DESCRIPTIONS: Record<VimCommandAction, string> = {
   insertLineEnd: "enter insert mode at line end",
   openLineBelow: "open line below",
   openLineAbove: "open line above",
+  openExternalEditor: "open the prompt in the external editor",
   visualChar: "enter characterwise visual mode",
   visualLine: "enter linewise visual mode",
   visualBlock: "enter blockwise visual mode",

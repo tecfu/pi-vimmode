@@ -144,8 +144,13 @@ The Vim editor SHALL provide characterwise visual mode with an anchor, selectabl
 
 #### Scenario: Enter visual mode
 
-- **WHEN** the editor is in normal mode and the user presses `v`
+- **WHEN** the editor is in normal mode and the user presses `V` then `v`, or presses a configured `piVimMode.keymap.commands.visualChar` binding
 - **THEN** the editor enters visual mode and anchors selection at the current cursor position
+
+#### Scenario: Normal mode v opens the external editor
+
+- **WHEN** the editor is in normal mode and the user presses `v` with default keymap settings
+- **THEN** the prompt opens in the configured external editor with the prompt text and cursor location preserved, while visual modes retain `v` for switching to visual char mode
 
 #### Scenario: Extend visual selection
 

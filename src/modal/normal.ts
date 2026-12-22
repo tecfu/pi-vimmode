@@ -446,6 +446,8 @@ function applyCommandGroup0(
       return modeUpdate({ ...nextState, visualAnchor: snapshot.cursor }, "visualLine", options);
     case "visualBlock":
       return modeUpdate({ ...nextState, visualAnchor: snapshot.cursor }, "visualBlock", options);
+    case "openExternalEditor":
+      return withEffects(nextState, [{ type: "openExternalEditor" }, { type: "invalidate" }]);
     default:
       return undefined;
   }

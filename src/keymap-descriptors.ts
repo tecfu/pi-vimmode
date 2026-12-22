@@ -111,6 +111,7 @@ export const KEYMAP_COMMAND_DESCRIPTORS = {
   insertLineEnd: { defaults: ["A"] },
   openLineBelow: { defaults: ["o"] },
   openLineAbove: { defaults: ["O"] },
+  openExternalEditor: { defaults: ["v"] },
   visualChar: { defaults: ["v"] },
   visualLine: { defaults: ["V"] },
   visualBlock: { defaults: [] },

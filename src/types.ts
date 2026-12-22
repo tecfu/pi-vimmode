@@ -62,6 +62,7 @@ export type VimCommandAction =
   | "insertLineEnd"
   | "openLineBelow"
   | "openLineAbove"
+  | "openExternalEditor"
   | "visualChar"
   | "visualLine"
   | "visualBlock"

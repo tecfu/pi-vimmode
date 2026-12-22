@@ -2819,16 +2819,32 @@ function rejectShowKeybindingsConflicts(keymap: ResolvedVimKeymap): string[] {
   return warnings;
 }
 
-function duplicateBindingWarnings(bindings: readonly GrammarBinding[]): string[] {
+function isStrictScopeSubset(
+  left: readonly VimMappingScope[],
+  right: readonly VimMappingScope[],
+): boolean {
+  return left.length < right.length && left.every((scope) => right.includes(scope));
+}
+
+function duplicateBindingWarnings(entries: readonly KeymapGrammarEntry[]): string[] {
   const warnings: string[] = [];
-  const seen = new Map<string, string>();
-  for (const binding of bindings) {
-    const previous = seen.get(binding.sequence);
-    if (previous && previous !== binding.label)
-      warnings.push(
-        `resolved settings: duplicate piVimMode.keymap binding ${binding.sequence} for ${previous} and ${binding.label}`,
-      );
-    else seen.set(binding.sequence, binding.label);
+  const seen = new Map<string, { label: string; scopes: readonly VimMappingScope[] }>();
+  for (const entry of entries) {
+    const scopes = mappingScopesForKeymapEntry(entry.family, entry.id);
+    const previous = seen.get(entry.sequence);
+    if (!previous) {
+      seen.set(entry.sequence, { label: entry.label, scopes });
+      continue;
+    }
+    if (previous.label === entry.label) continue;
+    if (
+      isStrictScopeSubset(previous.scopes, scopes) ||
+      isStrictScopeSubset(scopes, previous.scopes)
+    )
+      continue;
+    warnings.push(
+      `resolved settings: duplicate piVimMode.keymap binding ${entry.sequence} for ${previous.label} and ${entry.label}`,
+    );
   }
   return warnings;
 }
@@ -2871,14 +2887,15 @@ function shadowedBindingWarnings(bindings: readonly GrammarBinding[]): string[] 
 }
 
 function detectKeymapConflicts(keymap: ResolvedVimKeymap): string[] {
-  const bindings = grammarBindingsForKeymap(keymap).filter(
-    (binding) => !binding.label.startsWith("textObjects."),
+  const entries = grammarEntriesForKeymap(keymap).filter(
+    (entry) => !entry.label.startsWith("textObjects."),
   );
+  const bindings = entries.map(({ sequence, label }) => ({ sequence, label }));
   const primary = bindings.filter((binding) =>
     ["operators.", "motions.", "commands."].some((prefix) => binding.label.startsWith(prefix)),
   );
   return [
-    ...duplicateBindingWarnings(bindings),
+    ...duplicateBindingWarnings(entries),
     ...textObjectConflictWarnings(
       "kinds",
       keymap.textObjects.kinds,

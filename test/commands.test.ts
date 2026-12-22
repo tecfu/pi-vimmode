@@ -1065,6 +1065,24 @@ test("interleaves default and custom keymap resolution without contamination", (
   });
 });
 
+test("normal v opens the external editor while visual modes keep v for visualChar", () => {
+  expect(resolveNormalCommand("v", undefined, DEFAULT_VIM_KEYMAP, "normal")).toEqual({
+    type: "command",
+    command: "openExternalEditor",
+    count: undefined,
+  });
+  expect(resolveNormalCommand("v", undefined, DEFAULT_VIM_KEYMAP, "visual")).toEqual({
+    type: "command",
+    command: "visualChar",
+    count: undefined,
+  });
+  expect(resolveNormalCommand("v", undefined, DEFAULT_VIM_KEYMAP, "visualLine")).toEqual({
+    type: "command",
+    command: "visualChar",
+    count: undefined,
+  });
+});
+
 test("gv resolves to reselectVisual with default keymap", () => {
   const pendingG = resolveNormalCommand("g", undefined);
   expect(pendingG).toEqual({ type: "pending", pending: "g" });

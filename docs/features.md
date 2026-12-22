@@ -273,6 +273,7 @@ W moves to --flag=value; E moves to the end of that WORD; gE from /tmp/a-b moves
 | `a`                 | insert after cursor without crossing current logical line               |
 | `I` / `A`           | move to line start/end, then insert                                     |
 | `o` / `O`           | open blank line below/above, then insert                                |
+| `v`                 | open the prompt in the external editor with cursor location preserved   |
 | `x` / `X`           | delete character under/before cursor                                    |
 | `dd` / `cc` / `yy`  | delete/change/yank current line                                         |
 | `D` / `C`           | delete/change from cursor through line end                              |
@@ -508,7 +509,7 @@ Limitations:
 
 ## Visual char mode
 
-Enter with `v` from normal mode.
+Enter with `V` then `v` from normal mode, or bind `piVimMode.keymap.commands.visualChar` to another key. In normal mode, `v` now opens the external editor; in visual modes `v` still switches to visual char mode.
 
 Supported actions:
 

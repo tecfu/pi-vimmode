@@ -214,6 +214,7 @@ export default (vim) => {
     const { editor } = configured;
     editor.setText("hello world");
     editor.handleInput("0");
+    editor.handleInput("V");
     editor.handleInput("v");
     editor.handleInput("l");
     editor.handleInput("l");
@@ -316,6 +317,7 @@ export default (vim) => {
     const { editor } = configured;
     editor.setText("abc");
     editor.handleInput("0");
+    editor.handleInput("V");
     editor.handleInput("v");
     editor.handleInput("l");
     editor.handleInput("z");
@@ -489,6 +491,7 @@ test("maps gd in normal and visual modes to the definition action", async () => 
 
     editor.setText("alpha beta");
     editor.handleInput("0");
+    editor.handleInput("V");
     editor.handleInput("v");
     editor.handleInput("l");
     editor.handleInput("l");
@@ -529,6 +532,7 @@ test("does not delete the selection for visual gu, gU, or g~", async () => {
       const { editor } = configured;
       editor.setText("ABC");
       editor.handleInput("0");
+      editor.handleInput("V");
       editor.handleInput("v");
       editor.handleInput("l");
       for (const key of sequence) editor.handleInput(key);

@@ -358,7 +358,8 @@ Rules:
 | `piVimMode.keymap.commands.insertLineEnd`           | `["A"]`           | Move to line end, then insert. In visual block mode, starts block append after selected block.                                                                                  |
 | `piVimMode.keymap.commands.openLineBelow`           | `["o"]`           | Open blank line below and enter insert.                                                                                                                                         |
 | `piVimMode.keymap.commands.openLineAbove`           | `["O"]`           | Open blank line above and enter insert.                                                                                                                                         |
-| `piVimMode.keymap.commands.visualChar`              | `["v"]`           | Enter/switch visual character mode.                                                                                                                                             |
+| `piVimMode.keymap.commands.openExternalEditor`      | `["v"]`           | Open the prompt in the configured external editor with cursor location preserved. Normal mode only.                                                                             |
+| `piVimMode.keymap.commands.visualChar`              | `["v"]`           | Enter/switch visual character mode in visual modes; configure another key to enter directly from normal mode while `v` opens the external editor.                               |
 | `piVimMode.keymap.commands.visualLine`              | `["V"]`           | Enter/switch visual line mode.                                                                                                                                                  |
 | `piVimMode.keymap.commands.visualBlock`             | `[]`              | Bindings for visual block mode. Default `Ctrl-v` / `Alt-v` / `Ctrl-Alt-v` delegates to Pi image/clipboard paste; bind another key or explicitly allow the protected key.        |
 | `piVimMode.keymap.commands.deleteChar`              | `["x"]`           | Delete character under cursor. In visual modes, deletes selection.                                                                                                              |
@@ -938,6 +939,7 @@ This is the resolved default shape. Comments are not valid JSON; this block omit
         "insertLineEnd": ["A"],
         "openLineBelow": ["o"],
         "openLineAbove": ["O"],
+        "openExternalEditor": ["v"],
         "visualChar": ["v"],
         "visualLine": ["V"],
         "visualBlock": [],

@@ -127,8 +127,19 @@ type Binding =
 
 type ActionBinding = Extract<Binding, { kind: "action" }>;
 
+type ExactBindingMode = VimActionBindingMode | "operatorPending";
+
+const EXACT_BINDING_MODES: readonly ExactBindingMode[] = [
+  "normal",
+  "visual",
+  "visualLine",
+  "visualBlock",
+  "operatorPending",
+];
+
 type CompiledKeymap = {
   exactBindings: Map<string, Binding>;
+  modeExactBindings: Map<ExactBindingMode, Map<string, Binding>>;
   actionBindings: Map<string, ActionBinding[]>;
   actionLongerPrefixes: Map<string, ActionBinding[]>;
   motions: { exact: Map<string, VimMotionAction> };
@@ -378,8 +389,36 @@ function compiledKeymapFor(keymap: ResolvedVimKeymap): CompiledKeymap {
   return compiled;
 }
 
+function classicBindingForEntry(entry: KeymapGrammarEntry): Binding | undefined {
+  if (entry.family === "operator")
+    return { sequence: entry.sequence, kind: "operator", operator: entry.id };
+  if (entry.family === "motion")
+    return { sequence: entry.sequence, kind: "motion", motion: entry.id };
+  if (entry.family === "command")
+    return { sequence: entry.sequence, kind: "command", command: entry.id };
+  return undefined;
+}
+
+function addClassicEntryBinding(
+  entry: KeymapGrammarEntry,
+  exactBindings: Map<string, Binding>,
+  modeExactBindings: Map<ExactBindingMode, Map<string, Binding>>,
+): boolean {
+  const classicBinding = classicBindingForEntry(entry);
+  if (!classicBinding) return false;
+  setFirstBinding(exactBindings, classicBinding);
+  for (const scope of mappingScopesForKeymapEntry(entry.family, entry.id)) {
+    const modeBindings = modeExactBindings.get(scope as ExactBindingMode);
+    if (modeBindings) setFirstBinding(modeBindings, classicBinding);
+  }
+  return true;
+}
+
 function compileKeymap(keymap: ResolvedVimKeymap): CompiledKeymap {
   const exactBindings = new Map<string, Binding>();
+  const modeExactBindings = new Map<ExactBindingMode, Map<string, Binding>>(
+    EXACT_BINDING_MODES.map((mode) => [mode, new Map<string, Binding>()]),
+  );
   const actionBindings = new Map<string, ActionBinding[]>();
   const actionLongerPrefixes = new Map<string, ActionBinding[]>();
   const motionExact = new Map<string, VimMotionAction>();
@@ -396,25 +435,8 @@ function compileKeymap(keymap: ResolvedVimKeymap): CompiledKeymap {
   const repeatCharSearchLongerPrefixes = new Set<string>();
 
   for (const entry of grammarEntriesForKeymap(keymap)) {
-    if (entry.family === "operator") {
-      setFirstBinding(exactBindings, {
-        sequence: entry.sequence,
-        kind: "operator",
-        operator: entry.id,
-      });
-    } else if (entry.family === "motion") {
-      setFirstBinding(exactBindings, {
-        sequence: entry.sequence,
-        kind: "motion",
-        motion: entry.id,
-      });
-    } else if (entry.family === "command") {
-      setFirstBinding(exactBindings, {
-        sequence: entry.sequence,
-        kind: "command",
-        command: entry.id,
-      });
-    } else if (entry.family === "textObjectKind") {
+    if (addClassicEntryBinding(entry, exactBindings, modeExactBindings)) continue;
+    if (entry.family === "textObjectKind") {
       setFirstValue(textObjectKinds, entry.sequence, entry.id);
     } else if (entry.family === "textObjectTarget") {
       setFirstValue(textObjectTargets, entry.sequence, entry.id);
@@ -471,6 +493,7 @@ function compileKeymap(keymap: ResolvedVimKeymap): CompiledKeymap {
 
   return {
     exactBindings,
+    modeExactBindings,
     actionBindings,
     actionLongerPrefixes,
     motions: { exact: motionExact },
@@ -588,7 +611,9 @@ function exactBinding(
       (binding) =>
         actionBindingMatchesMode(binding, mode) && !isKeyUnmapped(keymap, binding.sequence, mode),
     );
-  return action ?? compiled.exactBindings.get(sequence);
+  if (action) return action;
+  const modeBinding = mode ? compiled.modeExactBindings.get(mode)?.get(sequence) : undefined;
+  return modeBinding ?? compiled.exactBindings.get(sequence);
 }
 
 function hasLongerPrefix(

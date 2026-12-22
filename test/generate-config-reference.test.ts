@@ -24,7 +24,7 @@ describe("generated config reference", () => {
     expect(first).toBe(guide);
     validateLocalLinks(first);
     expect(first.match(/<a id="config-property-/g)).toHaveLength(48);
-    expect(first.match(/<a id="config-action-/g)).toHaveLength(115);
+    expect(first.match(/<a id="config-action-/g)).toHaveLength(116);
     expect(first).not.toContain("vimmode.keybindings");
     expect(first).toContain("- Default keys: `` ` ``");
   });

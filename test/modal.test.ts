@@ -5799,7 +5799,7 @@ test("empty characterwise visual yank preserves previous register", () => {
 test.each([
   ["yy", "noir café"],
   ["yw", "noir "],
-  ["vy", "n"],
+  ["Vvy", "n"],
   [":%yank\r", "noir café\ntwo"],
 ])("unprefixed %j yanks to the system clipboard", (keys, captured) => {
   const text = "noir café\ntwo";
@@ -6023,7 +6023,7 @@ test("paragraph delete is repeatable with dot", () => {
 
 test("characterwise gv after exiting visual mode restores mode, anchor, and cursor", () => {
   // Enter visual mode, move, escape, then press gv
-  const entered = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["v", "l", "l", "\x1b"]);
+  const entered = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["V", "v", "l", "l", "\x1b"]);
   expect(entered.state.mode).toBe("normal");
   expect(entered.state.lastVisualSelection).toEqual({
     mode: "visual",
@@ -6091,7 +6091,7 @@ test("visual block gv preserves blockwise selection kind", () => {
 });
 
 test("gv after visual Ex exit reselects the Ex range", () => {
-  const exited = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["v", "l", ":", "\r"]);
+  const exited = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["V", "v", "l", ":", "\r"]);
   expect(exited.state.mode).toBe("normal");
   expect(exited.state.lastVisualSelection).toEqual({
     mode: "visual",
@@ -6108,7 +6108,7 @@ test("gv after visual Ex exit reselects the Ex range", () => {
 
 test("gv after yank reselects the yanked range", () => {
   // Enter visual, select, yank
-  const yanked = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["v", "l", "l", "y"]);
+  const yanked = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["V", "v", "l", "l", "y"]);
   expect(yanked.state.mode).toBe("normal");
   expect(yanked.state.lastVisualSelection).toEqual({
     mode: "visual",
@@ -6126,7 +6126,7 @@ test("gv after yank reselects the yanked range", () => {
 
 test("gv after delete reselects the deleted range", () => {
   // Enter visual, select, delete
-  const deleted = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["v", "l", "l", "d"]);
+  const deleted = applyModalKeys({ mode: "normal" }, "abcd", p(0, 0), ["V", "v", "l", "l", "d"]);
   expect(deleted.state.mode).toBe("normal");
   expect(deleted.text).toBe("d");
   expect(deleted.state.lastVisualSelection).toEqual({
@@ -6143,7 +6143,7 @@ test("gv after delete reselects the deleted range", () => {
 });
 
 test("gv after edit no-ops when old coordinates still fit changed text", () => {
-  const deleted = applyModalKeys({ mode: "normal" }, "abcdef", p(0, 1), ["v", "l", "l", "d"]);
+  const deleted = applyModalKeys({ mode: "normal" }, "abcdef", p(0, 1), ["V", "v", "l", "l", "d"]);
   expect(deleted.text).toBe("aef");
   expect(deleted.state.lastVisualSelection).toEqual({
     mode: "visual",
@@ -6166,7 +6166,7 @@ test("gv with no last visual selection is a no-op", () => {
 
 test("later visual exits replace previous stored selection", () => {
   // First visual selection
-  const first = applyModalKeys({ mode: "normal" }, "abcdefgh", p(0, 0), ["v", "l", "\x1b"]);
+  const first = applyModalKeys({ mode: "normal" }, "abcdefgh", p(0, 0), ["V", "v", "l", "\x1b"]);
   expect(first.state.lastVisualSelection).toEqual({
     mode: "visual",
     anchor: p(0, 0),
@@ -6175,7 +6175,7 @@ test("later visual exits replace previous stored selection", () => {
   });
 
   // Second visual selection replaces first
-  const second = applyModalKeys(first.state, first.text, p(0, 4), ["v", "l", "l", "\x1b"]);
+  const second = applyModalKeys(first.state, first.text, p(0, 4), ["V", "v", "l", "l", "\x1b"]);
   expect(second.state.lastVisualSelection).toEqual({
     mode: "visual",
     anchor: p(0, 4),
@@ -6200,7 +6200,7 @@ test("configured reselectVisual key works", () => {
     { mode: "normal" },
     "abcd",
     p(0, 0),
-    ["v", "l", "l", "\x1b"],
+    ["V", "v", "l", "l", "\x1b"],
     configuredOptions,
   );
 

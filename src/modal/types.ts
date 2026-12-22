@@ -253,6 +253,7 @@ export type ModalEffect =
       actionId: string;
       selection?: VimCustomActionSelection;
     }
+  | { type: "openExternalEditor" }
   | { type: "shutdown" };
 
 export type ModalUpdate = {

@@ -240,6 +240,11 @@ function typeKeys(editor: Pick<VimEditor, "handleInput">, keys: readonly string[
   for (const key of keys) editor.handleInput(key);
 }
 
+function enterVisualChar(editor: Pick<VimEditor, "handleInput">) {
+  editor.handleInput("V");
+  editor.handleInput("v");
+}
+
 const ctrlJ = "\u001b[106;5u";
 const superJ = "\u001b[106;9u";
 
@@ -309,6 +314,54 @@ test("insert Ctrl-G opens the external editor with the prompt cursor and copies 
   expect(editor.getVimMode()).toBe("insert");
 });
 
+test("normal v opens the external editor with the prompt cursor and copies the saved file back", async () => {
+  let seen: Parameters<NonNullable<VimEditorOptions["externalEditorRun"]>>[0] | undefined;
+  const { editor } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    {
+      externalEditorCommand: () => "nvim",
+      externalEditorCwd: () => "/workspace",
+      externalEditorRun: async (options) => {
+        seen = options;
+        return { status: "complete", content: "updated\nsecond line" };
+      },
+    },
+  );
+  editor.setText("alpha\nbeta gamma");
+  typeKeys(editor, ["g", "g", "0", "l", "l"]);
+  expect(editor.getCursor()).toEqual({ line: 0, col: 2 });
+
+  editor.handleInput("v");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(seen).toEqual({
+    command: "nvim",
+    content: "alpha\nbeta gamma",
+    cursor: { line: 0, col: 2 },
+    cwd: "/workspace",
+  });
+  expect(editor.getText()).toBe("updated\nsecond line");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 2 });
+  expect(editor.getVimMode()).toBe("normal");
+});
+
+test("visual mode remains available after remapping normal v to the external editor", () => {
+  const options = resolveVimOptions({
+    piVimMode: { startMode: "normal", keymap: { commands: { visualChar: ["z"] } } },
+  }).options;
+  const { editor } = createEditor(options);
+  editor.setText("abc");
+  editor.handleInput("z");
+  expect(editor.getVimMode()).toBe("visual");
+  editor.handleInput("V");
+  expect(editor.getVimMode()).toBe("visualLine");
+  editor.handleInput("z");
+  expect(editor.getVimMode()).toBe("visual");
+});
+
 test("external editor failure leaves the insert prompt and cursor unchanged", async () => {
   const { editor } = createEditor(
     DEFAULT_VIM_OPTIONS,
@@ -352,7 +405,7 @@ test("entering visual mode keeps long-prompt viewport stable", () => {
   }
   const normalTop = firstRenderedPromptRow(editor.render(20));
 
-  editor.handleInput("v");
+  enterVisualChar(editor);
   const visualLines = editor.render(20);
 
   expect(editor.getVimMode()).toBe("visual");
@@ -369,7 +422,7 @@ test("visual k at the top does not browse prompt history", () => {
   );
   editor.setText("one\ntwo");
   editor.addToHistory("previous prompt");
-  typeKeys(editor, ["g", "g", "v", "k"]);
+  typeKeys(editor, ["g", "g", "V", "v", "k"]);
 
   expect(editor.getText()).toBe("one\ntwo");
   expect(editor.getCursor()).toEqual({ line: 0, col: 0 });
@@ -386,7 +439,7 @@ test("visual j at the bottom does not browse prompt history", () => {
   editor.addToHistory("previous prompt");
   typeKeys(editor, ["G"]);
   (editor as any).historyIndex = 0;
-  typeKeys(editor, ["v", "j"]);
+  typeKeys(editor, ["V", "v", "j"]);
 
   expect(editor.getText()).toBe("one\ntwo");
   expect(editor.getCursor()).toEqual({ line: 1, col: 3 });
@@ -409,7 +462,7 @@ test("visual down movement inside viewport does not scroll long prompt", () => {
     editor.handleInput(key);
     editor.render(20);
   }
-  editor.handleInput("v");
+  enterVisualChar(editor);
   const visualTop = firstRenderedPromptRow(editor.render(20));
 
   editor.handleInput("j");
@@ -510,7 +563,7 @@ test("reconfigure preserves durable state and clears transient grammar", () => {
     startMode: "normal",
   });
   editor.setText("one\ntwo");
-  typeKeys(editor, ["g", "g", "v", "j"]);
+  typeKeys(editor, ["g", "g", "V", "v", "j"]);
   const internal = editor as unknown as {
     modalState: ModalState;
   };
@@ -763,7 +816,7 @@ test("configured super+j insert escape exits visual mode", () => {
   const { editor } = createEditor(options);
 
   editor.setText("abc");
-  editor.handleInput("v");
+  enterVisualChar(editor);
   expect(editor.getVimMode()).toBe("visual");
   editor.handleInput(superJ);
 
@@ -1433,7 +1486,7 @@ test("visual mode toggles selected case and returns normal", () => {
   const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
   editor.setText("aBc");
   editor.handleInput("0");
-  editor.handleInput("v");
+  enterVisualChar(editor);
   editor.handleInput("l");
   editor.handleInput("~");
   expectEditorState(editor, { text: "Abc", cursor: { line: 0, col: 0 }, mode: "normal" });
@@ -2617,7 +2670,7 @@ test("default Space+a and Space+; extend visual selections to the line boundarie
   ] as const) {
     const { editor } = createEditor({ ...DEFAULT_VIM_OPTIONS, startMode: "normal" });
     editor.setText("  abc");
-    typeKeys(editor, ["g", "g", "l", "l", "l", "v", " ", key]);
+    typeKeys(editor, ["g", "g", "l", "l", "l", "V", "v", " ", key]);
     expect(editor.getVimMode()).toBe("visual");
     editor.handleInput("y");
     expect(editor.getRegister()).toEqual({ type: "char", text: selected });
@@ -2659,7 +2712,7 @@ test("visual delete removes selected text and returns normal", () => {
   editor.handleInput("\x1b");
   editor.handleInput("h");
   editor.handleInput("h");
-  editor.handleInput("v");
+  enterVisualChar(editor);
   editor.handleInput("l");
   editor.handleInput("d");
   expect(editor.getVimMode()).toBe("normal");
@@ -2699,7 +2752,7 @@ test("visual modes switch kind without dropping mode state", () => {
   const { editor } = createEditor(ctrlVVisualBlockOptions());
   editor.setText("abc\ndef");
   editor.handleInput("\x1b");
-  editor.handleInput("v");
+  enterVisualChar(editor);
   expect(editor.getVimMode()).toBe("visual");
   editor.handleInput("V");
   expect(editor.getVimMode()).toBe("visualLine");
@@ -2802,7 +2855,7 @@ test("visual render highlights selected text", () => {
   editor.setText("abcd");
   editor.handleInput("\x1b");
   editor.handleInput("h");
-  editor.handleInput("v");
+  enterVisualChar(editor);
   editor.handleInput("l");
   const lines = editor.render(20);
   expect(lines.join("\n")).toContain("\x1b[7m");

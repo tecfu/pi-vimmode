@@ -699,6 +699,16 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Default keys: `J`
 - Compatibility aliases: none
 
+#### `command.openExternalEditor`
+
+<a id="config-action-command-openExternalEditor"></a>
+
+- Canonical factory: `vim.action.command.openExternalEditor()`
+- Supported mapping scopes: `normal`
+- Arguments: none
+- Default keys: `v`
+- Compatibility aliases: none
+
 #### `command.openLineAbove`
 
 <a id="config-action-command-openLineAbove"></a>

@@ -856,6 +856,9 @@ export class VimEditor extends CustomEditor {
       case "invokeCustomAction":
         void this.invokeCustomAction(effect.actionId, effect.selection);
         return;
+      case "openExternalEditor":
+        void this.openInExternalEditor();
+        return;
       case "shutdown":
         this.hideInlineLinkHints();
         this.onShutdown?.();
