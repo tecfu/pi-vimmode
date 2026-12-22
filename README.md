@@ -93,7 +93,7 @@ See issue #16 for more information.
 
 Default modes:
 
-- **INSERT**: Pi-like text entry. Autocomplete, submit, newlines, image paste, external editor, and app shortcuts use Pi's default behavior.
+- **INSERT**: Pi-like text entry. Autocomplete, submit, newlines, image paste, and app shortcuts use Pi's default behavior. `Ctrl-G` opens the prompt in Pi's configured external editor with the prompt text and cursor location, then copies the saved file back into the prompt buffer.
 - **NORMAL**: supported Vim command mode. Unsupported printable keys are ignored.
 - **VISUAL**: characterwise selection.
 - **V-LINE**: linewise selection.

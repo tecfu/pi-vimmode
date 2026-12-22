@@ -60,6 +60,12 @@ import {
   type VimRuntimeConfiguration,
 } from "./config.ts";
 import { suggestExCommands } from "./ex.ts";
+import {
+  editInExternalEditor,
+  loadExternalEditorCommand,
+  type EditInExternalEditorOptions,
+  type ExternalEditorResult,
+} from "./external-editor.ts";
 import { findVisibleLinkTargets, readTranscriptScreenLines } from "./inline-link-hints.ts";
 import {
   canShowReadOnlyPopup,
@@ -259,6 +265,12 @@ export type VimEditorOptions = {
   transcriptLinks?: () => readonly string[];
   /** Built-in custom actions supplied by the extension lifecycle. */
   builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
+  /** Resolves Pi's configured external editor command at keypress time. */
+  externalEditorCommand?: () => string;
+  /** Working directory for the external editor; defaults to Pi's session cwd. */
+  externalEditorCwd?: () => string | undefined;
+  /** Runs the external editor; injected by tests. */
+  externalEditorRun?: (options: EditInExternalEditorOptions) => Promise<ExternalEditorResult>;
 };
 
 export type ResetTerminalCursorStyleOptions = {
@@ -292,6 +304,12 @@ export class VimEditor extends CustomEditor {
   private readonly transcriptLinks?: () => readonly string[];
   private readonly customActions?: ReadonlyMap<string, VimCustomActionHandler>;
   private readonly builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
+  private readonly externalEditorCommand?: () => string;
+  private readonly externalEditorCwd?: () => string | undefined;
+  private readonly externalEditorRun?: (
+    options: EditInExternalEditorOptions,
+  ) => Promise<ExternalEditorResult>;
+  private externalEditorOpen = false;
   private linkHintsOverlay: OverlayHandle | undefined;
   private inlineLinkHints: { keyed: Map<string, string>; handles: OverlayHandle[] } | undefined;
   /** Set when insert-mode Ctrl-W is held back, awaiting w/Ctrl-W or a fallback delete-word. */
@@ -321,6 +339,9 @@ export class VimEditor extends CustomEditor {
     this.transcriptLinks = vimOptions?.transcriptLinks;
     this.customActions = configuration?.customActions;
     this.builtinCustomActions = vimOptions?.builtinCustomActions;
+    this.externalEditorCommand = vimOptions?.externalEditorCommand;
+    this.externalEditorCwd = vimOptions?.externalEditorCwd;
+    this.externalEditorRun = vimOptions?.externalEditorRun;
     this.modalState = createModalState(this.options.startMode);
     this.originalHardwareCursorVisible = this.getHardwareCursorVisibility();
     this.applyTerminalCursorStyle(cursorStyleForMode(this.options, this.modalState.mode));
@@ -516,6 +537,62 @@ export class VimEditor extends CustomEditor {
     );
   }
 
+  private isExternalEditorKey(data: string): boolean {
+    return this.hostKeybindings.matches(data, "app.editor.external") || keyMatches(data, "ctrl+g");
+  }
+
+  private shouldOpenExternalEditor(data: string): boolean {
+    return !this.modalState.activeWindow && this.isExternalEditorKey(data);
+  }
+
+  private async openInExternalEditor(): Promise<void> {
+    if (this.externalEditorOpen) return;
+    this.externalEditorOpen = true;
+    const content = this.getExpandedText();
+    const cursor = this.getCursor();
+    const cwd = this.externalEditorCwd?.();
+    try {
+      const command =
+        this.externalEditorCommand?.() ??
+        loadExternalEditorCommand({ cwd: cwd ?? process.cwd(), projectTrusted: false });
+      this.tui.stop?.();
+      const result = await (this.externalEditorRun ?? editInExternalEditor)({
+        command,
+        content,
+        cursor,
+        cwd,
+      });
+      if (result.status === "complete") {
+        this.applyExternalEditorContent(result.content, cursor);
+      } else {
+        this.addRuntimeMessage({ kind: "error", text: result.message });
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.addRuntimeMessage({
+        kind: "error",
+        text: `External editor failed: ${message}; prompt unchanged`,
+      });
+    } finally {
+      this.externalEditorOpen = false;
+      this.tui.start?.();
+      this.tui.requestRender(true);
+    }
+  }
+
+  private applyExternalEditorContent(content: string, cursor: Position): void {
+    if (content === this.getText()) {
+      this.restoreCursor(clampToText(content, cursor));
+      this.invalidate();
+      return;
+    }
+    this.recordPromptEdit(() => {
+      super.setText(content);
+      this.restoreCursor(clampToText(this.getText(), cursor));
+    });
+    this.invalidate();
+  }
+
   override render(width: number): string[] {
     const reservedRows = Math.max(0, uiForOptions(this.options).workbench.reservedRows);
     const workbenchRows = renderWorkbenchRows(
@@ -696,6 +773,10 @@ export class VimEditor extends CustomEditor {
   }
 
   private delegateDefaultInput(input: string): void {
+    if (this.shouldOpenExternalEditor(input)) {
+      void this.openInExternalEditor();
+      return;
+    }
     if (this.shouldQueueSubmit(input)) {
       this.submitQueuedMessage();
       return;

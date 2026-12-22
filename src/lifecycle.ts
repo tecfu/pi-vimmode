@@ -18,6 +18,7 @@ import {
   DEFINITION_ACTION_ID,
   hasSubagentTool,
 } from "./definition-subagent.ts";
+import { loadExternalEditorCommand } from "./external-editor.ts";
 import { PromptQueue, type PromptQueueFacade, type QueuedPrompt } from "./prompt-queue.ts";
 import { loadPromptUndo, savePromptUndo } from "./prompt-undo-store.ts";
 import { PromptUndoTree } from "./prompt-undo-tree.ts";
@@ -294,6 +295,12 @@ function createEditorState(dependencies: VimLifecycleDependencies): EditorState 
       queueSource: state.queueSource,
       transcriptLinks: () => state.currentTranscriptLinks?.() ?? [],
       builtinCustomActions: state.builtinCustomActions,
+      externalEditorCommand: () =>
+        loadExternalEditorCommand({
+          cwd: state.currentContext?.cwd ?? process.cwd(),
+          projectTrusted: state.currentContext?.isProjectTrusted?.() ?? false,
+        }),
+      externalEditorCwd: () => state.currentContext?.cwd,
     });
     state.editors.add(editor);
     if (state.agentBusy) editor.setAgentBusy(true);

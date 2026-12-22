@@ -1,0 +1,169 @@
+import { expect, test } from "bun:test";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  editInExternalEditor,
+  externalEditorCursorArgs,
+  loadExternalEditorCommand,
+  resolveExternalEditorCommand,
+} from "../src/external-editor.ts";
+
+const FAKE_EDITOR_SCRIPT = `#!/usr/bin/env node
+import { readFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+if (process.env.FAKE_EDITOR_ARGS) writeFileSync(process.env.FAKE_EDITOR_ARGS, args.join("\\n"));
+const file = args.at(-1);
+if (file && process.env.FAKE_EDITOR_READ) {
+  writeFileSync(process.env.FAKE_EDITOR_READ, readFileSync(file, "utf8"));
+}
+const exitCode = Number(process.env.FAKE_EDITOR_EXIT ?? "0");
+if (exitCode !== 0) process.exit(exitCode);
+if (file && process.env.FAKE_EDITOR_WRITE !== undefined) {
+  writeFileSync(file, process.env.FAKE_EDITOR_WRITE);
+}
+`;
+
+function createFakeEditor(name = "nvim"): { directory: string; path: string } {
+  const directory = mkdtempSync(join(tmpdir(), "pi-vimmode-fake-editor-"));
+  const path = join(directory, name);
+  writeFileSync(path, FAKE_EDITOR_SCRIPT, "utf8");
+  chmodSync(path, 0o755);
+  return { directory, path };
+}
+
+async function withEnv<T>(
+  values: Record<string, string | undefined>,
+  run: () => Promise<T> | T,
+): Promise<T> {
+  const previous = new Map<string, string | undefined>();
+  for (const [key, value] of Object.entries(values)) {
+    previous.set(key, process.env[key]);
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  try {
+    return await run();
+  } finally {
+    for (const [key, value] of previous) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
+test("external editor command follows Pi precedence", () => {
+  expect(
+    resolveExternalEditorCommand(
+      { externalEditor: "nvim" },
+      { VISUAL: "vim", EDITOR: "nano" },
+      "linux",
+    ),
+  ).toBe("nvim");
+  expect(resolveExternalEditorCommand({}, { VISUAL: "vim", EDITOR: "nano" }, "linux")).toBe("vim");
+  expect(resolveExternalEditorCommand({}, { EDITOR: "nano" }, "linux")).toBe("nano");
+  expect(resolveExternalEditorCommand({}, {}, "win32")).toBe("notepad");
+  expect(resolveExternalEditorCommand({}, {}, "linux")).toBe("nano");
+});
+
+test("loadExternalEditorCommand reads Pi global settings and respects project trust", () => {
+  const directory = mkdtempSync(join(tmpdir(), "pi-vimmode-editor-settings-"));
+  const cwd = join(directory, "project");
+  try {
+    writeFileSync(join(directory, "settings.json"), JSON.stringify({ externalEditor: "nvim" }));
+    mkdirSync(join(cwd, ".pi"), { recursive: true });
+    writeFileSync(
+      join(cwd, ".pi", "settings.json"),
+      JSON.stringify({ externalEditor: "project-editor" }),
+    );
+    const previous = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = directory;
+    try {
+      expect(loadExternalEditorCommand({ cwd })).toBe("nvim");
+      expect(loadExternalEditorCommand({ cwd, projectTrusted: true })).toBe("project-editor");
+    } finally {
+      if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previous;
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("Vim-family editors receive a 1-based line and byte-column cursor argument", () => {
+  expect(externalEditorCursorArgs("nvim", "alpha\nbeta gamma", { line: 1, col: 2 })).toEqual([
+    "+call cursor(2,3)",
+  ]);
+  expect(externalEditorCursorArgs("/usr/bin/vim -u NONE", "βeta", { line: 0, col: 1 })).toEqual([
+    "+call cursor(1,3)",
+  ]);
+  expect(externalEditorCursorArgs("code --wait", "alpha", { line: 0, col: 1 })).toEqual([]);
+  expect(externalEditorCursorArgs("nvim", "alpha", undefined)).toEqual([]);
+});
+
+test("external editor receives prompt text and cursor, then saved text is returned", async () => {
+  const fake = createFakeEditor("nvim");
+  const outputDirectory = mkdtempSync(join(tmpdir(), "pi-vimmode-editor-output-"));
+  const argsLog = join(outputDirectory, "args.log");
+  const readLog = join(outputDirectory, "read.log");
+  try {
+    const result = await withEnv(
+      {
+        FAKE_EDITOR_ARGS: argsLog,
+        FAKE_EDITOR_READ: readLog,
+        FAKE_EDITOR_WRITE: "updated prompt\n",
+      },
+      () =>
+        editInExternalEditor({
+          command: fake.path,
+          content: "alpha\nbeta gamma",
+          cursor: { line: 1, col: 2 },
+          cwd: outputDirectory,
+        }),
+    );
+    expect(result).toEqual({ status: "complete", content: "updated prompt" });
+    const args = readFileSync(argsLog, "utf8").split("\n");
+    expect(args.slice(0, 2)).toEqual(["+call cursor(2,3)", expect.stringContaining("prompt.md")]);
+    expect(existsSync(args[1]!)).toBe(false);
+    expect(readFileSync(readLog, "utf8")).toBe("alpha\nbeta gamma");
+  } finally {
+    rmSync(fake.directory, { recursive: true, force: true });
+    rmSync(outputDirectory, { recursive: true, force: true });
+  }
+});
+
+test("external editor failure leaves the prompt unchanged", async () => {
+  const fake = createFakeEditor("nvim");
+  const outputDirectory = mkdtempSync(join(tmpdir(), "pi-vimmode-editor-failure-"));
+  try {
+    const failedExit = await withEnv({ FAKE_EDITOR_EXIT: "7" }, () =>
+      editInExternalEditor({
+        command: fake.path,
+        content: "alpha",
+        cursor: { line: 0, col: 1 },
+        cwd: outputDirectory,
+      }),
+    );
+    expect(failedExit.status).toBe("failed");
+    expect(failedExit.status === "failed" ? failedExit.message : "").toContain("code 7");
+
+    const missing = await editInExternalEditor({
+      command: join(fake.directory, "missing-editor"),
+      content: "alpha",
+    });
+    expect(missing.status).toBe("failed");
+    expect(missing.status === "failed" ? missing.message : "").toContain("Failed to launch");
+  } finally {
+    rmSync(fake.directory, { recursive: true, force: true });
+    rmSync(outputDirectory, { recursive: true, force: true });
+  }
+});

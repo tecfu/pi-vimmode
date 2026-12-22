@@ -235,6 +235,11 @@ The Vim editor MUST preserve Pi application-level shortcuts and safety behavior.
 - **WHEN** the user presses Pi control shortcuts such as `Ctrl+C`, `Ctrl+D`, `Ctrl+G`, model selection shortcuts, thinking shortcuts, or image paste shortcuts
 - **THEN** the editor delegates the shortcut to Pi unless the shortcut is explicitly implemented by this extension
 
+#### Scenario: Insert-mode external editor round-trips the prompt
+
+- **WHEN** the editor is in insert mode and the user presses Pi's configured external-editor shortcut
+- **THEN** the current prompt text is opened in Pi's configured external editor with the prompt cursor location preserved, and saving the temporary file copies its text back into the prompt buffer with the cursor location restored
+
 #### Scenario: Normal-mode image paste shortcut delegates
 
 - **WHEN** the editor is in normal mode with default keymap settings and the user presses `Ctrl-v`, `Alt-v`, or `Ctrl-Alt-v`

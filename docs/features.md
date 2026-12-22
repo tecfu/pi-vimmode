@@ -165,6 +165,7 @@ Non-goals: no public plugin action API, diagnostic action keybinding dispatch, r
 - In normal/visual prompt editing, `Enter`, `Ctrl-C`, and `Ctrl-G` reset Vim transient state, return to configured startup mode, and delegate to Pi.
 - While `/` search or `:` Ex command-line is pending, `Enter` completes or executes that pending operation instead; `Ctrl-C` and `Ctrl-G` reset/delegate.
 - In insert mode, non-`Esc` keys delegate to Pi unless they are part of configured `piVimMode.keymap.escape` handling or configured `piVimMode.keymap.insert` newline, edit, or movement bindings.
+- In insert mode, Pi's external-editor shortcut (`app.editor.external`, default `Ctrl-G`) opens the prompt in Pi's configured external editor (`externalEditor`, `$VISUAL`, `$EDITOR`) as a temporary buffer with the current prompt text and cursor location. Vim/Neovim starts at the matching line and byte column; saving and exiting copies the temporary file back into the prompt buffer and restores the cursor location.
 - Configured insert newline bindings (`piVimMode.keymap.insert.openLineBelow` / `openLineAbove`) open a blank line above or below the current prompt line while staying in insert mode. They only work when Pi autocomplete is inactive; autocomplete-active input keeps Pi ownership.
 - Configured insert edit bindings (`piVimMode.keymap.insert.deleteWordBackward`, `deleteWordForward`, `deleteLineBackward`, `deleteLineForward`) edit prompt text in insert mode without writing Vim registers, marks, macros, dot-repeat state, or prompt transforms.
 - Configured insert movement bindings (`piVimMode.keymap.insert.moveWordBackward`, `moveWordForward`, `moveLineStart`, `moveLineEnd`) move the cursor in insert mode without changing prompt text.
@@ -988,7 +989,7 @@ Limitations:
 Pi remains owner of app-level shortcuts.
 
 - `Enter` submits from base prompt-editing modes when no `/` search or `:` Ex command-line is pending. Pending search uses Enter to complete the search; pending Ex uses Enter to execute the command. With queue mode on and Pi running a turn, Enter queues a follow-up instead of steering.
-- `Ctrl-C`, `Ctrl-D`, `Ctrl-G`, `Ctrl-v`, `Alt-v`, `Ctrl-Alt-v`, model/thinking shortcuts, autocomplete controls, external editor shortcuts, and image paste stay Pi-owned unless a shortcut is explicitly implemented or explicitly bound by pi-vimmode.
+- `Ctrl-C`, `Ctrl-D`, `Ctrl-G`, `Ctrl-v`, `Alt-v`, `Ctrl-Alt-v`, model/thinking shortcuts, autocomplete controls, external editor shortcuts, and image paste stay Pi-owned unless a shortcut is explicitly implemented or explicitly bound by pi-vimmode. Insert-mode `Ctrl-G` uses Pi's external-editor command to round-trip the prompt buffer with its cursor location preserved.
 - Protected Pi shortcut names are rejected from `piVimMode.keymap` with warnings that include the protected key reason. Use `:mapcheck <key>` for runtime ownership details.
 - Protected key rejection can be explicitly overridden per settings layer through `piVimMode.keymap.allowProtectedOverrides`. See `docs/settings.md` for allow-list rules, scope, and limits.
 - Overrides are not OS or terminal guarantees. pi-vimmode can only handle keys Pi delivers distinctly. Chorded shortcuts such as `ctrl+j` may arrive as `enter` depending on terminal configuration.

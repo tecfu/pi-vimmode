@@ -22,7 +22,7 @@ import {
 import { PromptQueue, type PromptQueueFacade } from "../src/prompt-queue.ts";
 import { SEARCH_CURRENT_START, SEARCH_START } from "../src/render.ts";
 import { setLinkOpenerForTesting } from "../src/transcript-links.ts";
-import { fitStatusBorder, VimEditor } from "../src/vim-editor.ts";
+import { fitStatusBorder, VimEditor, type VimEditorOptions } from "../src/vim-editor.ts";
 
 function ctrlVVisualBlockOptions(startMode: "insert" | "normal" = "insert") {
   return resolveVimOptions({
@@ -155,13 +155,7 @@ function createEditor(
   diagnostics: VimDiagnostics = { warnings: [] },
   initialHardwareCursorVisible = false,
   terminalSize: { rows?: number; columns?: number } = {},
-  vimOptions?: {
-    onShutdown?: () => void;
-    onQueueMessage?: (text: string) => void;
-    onQueueModeChange?: (active: boolean) => void;
-    queue?: PromptQueueFacade;
-    transcriptLinks?: () => readonly string[];
-  },
+  vimOptions?: VimEditorOptions,
 ) {
   const tuiState = createEditorTui(initialHardwareCursorVisible, terminalSize);
   return {
@@ -279,6 +273,64 @@ test("starts insert, inserts text, and escape enters normal", () => {
   expect(editor.getText()).toBe("ab");
   editor.handleInput("\x1b");
   expect(editor.getVimMode()).toBe("normal");
+});
+
+test("insert Ctrl-G opens the external editor with the prompt cursor and copies the saved file back", async () => {
+  let seen: Parameters<NonNullable<VimEditorOptions["externalEditorRun"]>>[0] | undefined;
+  const { editor } = createEditor(
+    DEFAULT_VIM_OPTIONS,
+    { warnings: [] },
+    false,
+    {},
+    {
+      externalEditorCommand: () => "nvim",
+      externalEditorCwd: () => "/workspace",
+      externalEditorRun: async (options) => {
+        seen = options;
+        return { status: "complete", content: "updated\nsecond line" };
+      },
+    },
+  );
+  editor.setText("alpha\nbeta gamma");
+  for (const key of ["\x1b", "g", "g", "j", "0", "l", "l", "i"]) editor.handleInput(key);
+  expect(editor.getCursor()).toEqual({ line: 1, col: 2 });
+
+  editor.handleInput("\x07");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(seen).toEqual({
+    command: "nvim",
+    content: "alpha\nbeta gamma",
+    cursor: { line: 1, col: 2 },
+    cwd: "/workspace",
+  });
+  expect(editor.getText()).toBe("updated\nsecond line");
+  expect(editor.getCursor()).toEqual({ line: 1, col: 2 });
+  expect(editor.getVimMode()).toBe("insert");
+});
+
+test("external editor failure leaves the insert prompt and cursor unchanged", async () => {
+  const { editor } = createEditor(
+    DEFAULT_VIM_OPTIONS,
+    { warnings: [] },
+    false,
+    {},
+    {
+      externalEditorRun: async () => ({
+        status: "failed",
+        message: "External editor exited with code 1; prompt unchanged",
+      }),
+    },
+  );
+  editor.setText("keep me");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 7 });
+
+  editor.handleInput("\x07");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(editor.getText()).toBe("keep me");
+  expect(editor.getCursor()).toEqual({ line: 0, col: 7 });
+  expect(editor.render(80).join("\n")).toContain("External editor exited with code 1");
 });
 
 test("entering visual mode keeps long-prompt viewport stable", () => {
