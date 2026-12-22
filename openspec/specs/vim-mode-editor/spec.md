@@ -243,7 +243,7 @@ The Vim editor MUST preserve Pi application-level shortcuts and safety behavior.
 #### Scenario: Insert-mode external editor round-trips the prompt
 
 - **WHEN** the editor is in insert mode and the user presses Pi's configured external-editor shortcut
-- **THEN** the current prompt text is opened in Pi's configured external editor with the prompt cursor location preserved, and saving the temporary file copies its text back into the prompt buffer with the cursor location restored
+- **THEN** the current prompt text is opened in Pi's configured external editor with the prompt cursor location preserved, and saving the temporary file copies its text back into the prompt buffer with the cursor moved to the editor's exit location
 
 #### Scenario: Normal-mode image paste shortcut delegates
 

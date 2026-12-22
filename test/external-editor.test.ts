@@ -14,6 +14,7 @@ import { join } from "node:path";
 import {
   editInExternalEditor,
   externalEditorCursorArgs,
+  externalEditorExitCursorArgs,
   loadExternalEditorCommand,
   resolveExternalEditorCommand,
 } from "../src/external-editor.ts";
@@ -30,6 +31,9 @@ const exitCode = Number(process.env.FAKE_EDITOR_EXIT ?? "0");
 if (exitCode !== 0) process.exit(exitCode);
 if (file && process.env.FAKE_EDITOR_WRITE !== undefined) {
   writeFileSync(file, process.env.FAKE_EDITOR_WRITE);
+}
+if (file && process.env.FAKE_EDITOR_CURSOR !== undefined && process.env.PI_VIMMODE_CURSOR_FILE) {
+  writeFileSync(process.env.PI_VIMMODE_CURSOR_FILE, process.env.FAKE_EDITOR_CURSOR);
 }
 `;
 
@@ -110,6 +114,13 @@ test("Vim-family editors receive a 1-based line and byte-column cursor argument"
   expect(externalEditorCursorArgs("nvim", "alpha", undefined)).toEqual([]);
 });
 
+test("Vim-family editors receive an exit hook that records the final cursor", () => {
+  expect(externalEditorExitCursorArgs("nvim")).toEqual([
+    "+autocmd VimLeavePre * call writefile([line('.') . ':' . col('.') . ':' . mode(1)], $PI_VIMMODE_CURSOR_FILE)",
+  ]);
+  expect(externalEditorExitCursorArgs("code --wait")).toEqual([]);
+});
+
 test("external editor receives prompt text and cursor, then saved text is returned", async () => {
   const fake = createFakeEditor("nvim");
   const outputDirectory = mkdtempSync(join(tmpdir(), "pi-vimmode-editor-output-"));
@@ -132,9 +143,57 @@ test("external editor receives prompt text and cursor, then saved text is return
     );
     expect(result).toEqual({ status: "complete", content: "updated prompt" });
     const args = readFileSync(argsLog, "utf8").split("\n");
-    expect(args.slice(0, 2)).toEqual(["+call cursor(2,3)", expect.stringContaining("prompt.md")]);
-    expect(existsSync(args[1]!)).toBe(false);
+    expect(args[0]).toBe("+call cursor(2,3)");
+    expect(args[1]).toContain("autocmd VimLeavePre");
+    expect(args[2]).toContain("prompt.md");
+    expect(existsSync(args[2]!)).toBe(false);
     expect(readFileSync(readLog, "utf8")).toBe("alpha\nbeta gamma");
+  } finally {
+    rmSync(fake.directory, { recursive: true, force: true });
+    rmSync(outputDirectory, { recursive: true, force: true });
+  }
+});
+
+test("external editor exit cursor is returned with the saved text", async () => {
+  const fake = createFakeEditor("nvim");
+  const outputDirectory = mkdtempSync(join(tmpdir(), "pi-vimmode-editor-cursor-"));
+  try {
+    const normalMode = await withEnv(
+      {
+        FAKE_EDITOR_WRITE: "updated prompt\nsecond line\n",
+        FAKE_EDITOR_CURSOR: "2:4:n\n",
+      },
+      () =>
+        editInExternalEditor({
+          command: fake.path,
+          content: "alpha\nbeta gamma",
+          cursor: { line: 0, col: 0 },
+          cwd: outputDirectory,
+        }),
+    );
+    expect(normalMode).toEqual({
+      status: "complete",
+      content: "updated prompt\nsecond line",
+      cursor: { line: 1, col: 3 },
+    });
+
+    const insertMode = await withEnv(
+      {
+        FAKE_EDITOR_WRITE: "βeta",
+        FAKE_EDITOR_CURSOR: "1:5:i",
+      },
+      () =>
+        editInExternalEditor({
+          command: fake.path,
+          content: "alpha",
+          cwd: outputDirectory,
+        }),
+    );
+    expect(insertMode).toEqual({
+      status: "complete",
+      content: "βeta",
+      cursor: { line: 0, col: 4 },
+    });
   } finally {
     rmSync(fake.directory, { recursive: true, force: true });
     rmSync(outputDirectory, { recursive: true, force: true });

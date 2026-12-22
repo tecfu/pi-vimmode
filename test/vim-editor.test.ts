@@ -348,6 +348,28 @@ test("normal v opens the external editor with the prompt cursor and copies the s
   expect(editor.getVimMode()).toBe("normal");
 });
 
+test("external editor exit cursor moves the prompt cursor to the editor position", async () => {
+  const { editor } = createEditor(
+    DEFAULT_VIM_OPTIONS,
+    { warnings: [] },
+    false,
+    {},
+    {
+      externalEditorRun: async () => ({
+        status: "complete",
+        content: "first\nsecond line",
+        cursor: { line: 1, col: 4 },
+      }),
+    },
+  );
+  editor.setText("alpha\nbeta gamma");
+  editor.handleInput("\x07");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  expect(editor.getText()).toBe("first\nsecond line");
+  expect(editor.getCursor()).toEqual({ line: 1, col: 4 });
+});
+
 test("visual mode remains available after remapping normal v to the external editor", () => {
   const options = resolveVimOptions({
     piVimMode: { startMode: "normal", keymap: { commands: { visualChar: ["z"] } } },

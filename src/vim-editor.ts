@@ -563,7 +563,7 @@ export class VimEditor extends CustomEditor {
         cwd,
       });
       if (result.status === "complete") {
-        this.applyExternalEditorContent(result.content, cursor);
+        this.applyExternalEditorContent(result.content, result.cursor ?? cursor);
       } else {
         this.addRuntimeMessage({ kind: "error", text: result.message });
       }

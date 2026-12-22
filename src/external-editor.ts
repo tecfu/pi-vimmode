@@ -10,7 +10,7 @@ export type ExternalEditorCursor = {
 };
 
 export type ExternalEditorResult =
-  | { status: "complete"; content: string }
+  | { status: "complete"; content: string; cursor?: ExternalEditorCursor }
   | { status: "failed"; message: string };
 
 export type EditInExternalEditorOptions = {
@@ -76,11 +76,18 @@ function tokenizeCommand(command: string): string[] {
   return tokens;
 }
 
+const EXTERNAL_EDITOR_CURSOR_ENV = "PI_VIMMODE_CURSOR_FILE";
+
 function isVimFamily(executable: string): boolean {
   const name = basename(executable)
     .toLowerCase()
     .replace(/\.exe$/, "");
   return new Set(["nvim", "vim", "vi", "gvim", "mvim", "ex"]).has(name);
+}
+
+function isVimFamilyCommand(command: string): boolean {
+  const executable = tokenizeCommand(command)[0];
+  return executable !== undefined && isVimFamily(executable);
 }
 
 function cursorPosition(
@@ -102,11 +109,54 @@ export function externalEditorCursorArgs(
   content: string,
   cursor: ExternalEditorCursor | undefined,
 ): string[] {
-  if (!cursor) return [];
-  const executable = tokenizeCommand(command)[0];
-  if (!executable || !isVimFamily(executable)) return [];
+  if (!cursor || !isVimFamilyCommand(command)) return [];
   const position = cursorPosition(content, cursor);
   return [`+call cursor(${position.line},${position.col})`];
+}
+
+export function externalEditorExitCursorArgs(command: string): string[] {
+  if (!isVimFamilyCommand(command)) return [];
+  return [
+    `+autocmd VimLeavePre * call writefile([line('.') . ':' . col('.') . ':' . mode(1)], $${EXTERNAL_EDITOR_CURSOR_ENV})`,
+  ];
+}
+
+function byteOffsetToCodeUnit(line: string, byteOffset: number): number {
+  const bytes = Buffer.from(line, "utf8");
+  let target = Math.max(0, Math.min(byteOffset, bytes.length));
+  if (target >= bytes.length) return line.length;
+  while (target > 0) {
+    const byte = bytes[target];
+    if (byte === undefined || (byte & 0xc0) !== 0x80) break;
+    target--;
+  }
+  return bytes.subarray(0, target).toString("utf8").length;
+}
+
+function readExternalEditorCursor(path: string, content: string): ExternalEditorCursor | undefined {
+  try {
+    if (!existsSync(path)) return undefined;
+    const raw = readFileSync(path, "utf8").trim();
+    const match = /^(\d+):(\d+):(.*)$/s.exec(raw);
+    if (!match) return undefined;
+    const lineNumber = Number(match[1]);
+    const byteColumn = Number(match[2]);
+    if (
+      !Number.isInteger(lineNumber) ||
+      !Number.isInteger(byteColumn) ||
+      lineNumber < 1 ||
+      byteColumn < 1
+    )
+      return undefined;
+    const lines = content.split("\n");
+    const line = Math.min(lineNumber - 1, lines.length - 1);
+    const lineText = lines[line] ?? "";
+    const byteOffset = (match[3] ?? "").startsWith("i") ? byteColumn : byteColumn - 1;
+    const col = byteOffsetToCodeUnit(lineText, Math.max(0, byteOffset));
+    return { line, col: Math.max(0, Math.min(col, lineText.length)) };
+  } catch {
+    return undefined;
+  }
 }
 
 function stripBom(text: string): string {
@@ -118,11 +168,13 @@ function spawnEditor(
   args: readonly string[],
   cwd: string | undefined,
   platform: NodeJS.Platform,
+  env?: NodeJS.ProcessEnv,
 ): Promise<number | NodeJS.Signals | null> {
   return new Promise((resolve) => {
     const child = spawn(executable, [...args], {
       stdio: "inherit",
       cwd,
+      env,
       shell: platform === "win32",
     });
     child.on("error", () => resolve(null));
@@ -151,11 +203,19 @@ export async function editInExternalEditor(
     const filePath = join(directory, "prompt.md");
     writeFileSync(filePath, options.content, "utf-8");
     const cursorArgs = externalEditorCursorArgs(options.command, options.content, options.cursor);
+    const cursorFilePath = isVimFamilyCommand(options.command)
+      ? join(directory, "cursor.txt")
+      : undefined;
+    const exitCursorArgs = externalEditorExitCursorArgs(options.command);
+    const env = cursorFilePath
+      ? { ...process.env, [EXTERNAL_EDITOR_CURSOR_ENV]: cursorFilePath }
+      : undefined;
     const exit = await spawnEditor(
       executable,
-      [...editorArgs, ...cursorArgs, filePath],
+      [...editorArgs, ...cursorArgs, ...exitCursorArgs, filePath],
       options.cwd,
       options.platform ?? process.platform,
+      env,
     );
     if (exit === null) {
       return {
@@ -165,7 +225,8 @@ export async function editInExternalEditor(
     }
     if (exit !== 0) return { status: "failed", message: failedExitMessage(exit) };
     const content = stripBom(readFileSync(filePath, "utf-8")).replace(/\n$/, "");
-    return { status: "complete", content };
+    const cursor = cursorFilePath ? readExternalEditorCursor(cursorFilePath, content) : undefined;
+    return cursor ? { status: "complete", content, cursor } : { status: "complete", content };
   } catch (error) {
     return {
       status: "failed",
