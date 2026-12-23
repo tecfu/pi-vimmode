@@ -19,7 +19,7 @@ function trimTrailingUrl(url: string): string {
   for (;;) {
     const last = result.at(-1);
     if (!last) return result;
-    if (".,;:!?".includes(last)) {
+    if (".,;:!?\u2026".includes(last)) {
       result = result.slice(0, -1);
       continue;
     }

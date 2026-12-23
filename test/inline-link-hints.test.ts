@@ -44,18 +44,65 @@ test("skips a bare URL already covered by an OSC 8 hyperlink", () => {
   expect(targets).toEqual([{ label: "a", row: 0, col: 0, url: "https://a.dev/1" }]);
 });
 
-test("filters targets to allowed URLs and ignores non-http OSC 8 links", () => {
-  const line = `${OSC8} and https://keep.dev/x and https://drop.dev/y`;
-  const targets = findVisibleLinkTargets([line], {
-    allowedUrls: new Set(["https://docs.dev/guide", "https://keep.dev/x"]),
+test("labels every visible link and completes truncated ones from known URLs", () => {
+  const line = `${OSC8} and https://keep.dev/x and https://tool.dev/only-on-screen`;
+  const targets = findVisibleLinkTargets([line, "tail https://known.dev/very/long\u2026"], {
+    knownUrls: ["https://keep.dev/x", "https://known.dev/very/long/path?q=1"],
+    width: 100,
   });
   expect(targets.map((target) => target.url)).toEqual([
     "https://docs.dev/guide",
     "https://keep.dev/x",
+    "https://tool.dev/only-on-screen",
+    "https://known.dev/very/long/path?q=1",
   ]);
 
   const fileLink = "\x1b]8;;file:///tmp/a.txt\x1b\\a.txt\x1b]8;;\x1b\\";
   expect(findVisibleLinkTargets([fileLink])).toEqual([]);
+});
+
+test("joins a plain URL wrapped across rows into one target", () => {
+  const width = 40;
+  const pad = (text: string) => text + " ".repeat(Math.max(0, width - text.length));
+  const lines = [
+    pad(" https://github.com/tecfu/pi-vimmode/blob"),
+    pad(" /main/src/inline-link-hints.ts#L1"),
+    pad(" next https://b.dev/2"),
+  ];
+  const targets = findVisibleLinkTargets(lines);
+  expect(targets).toEqual([
+    {
+      label: "a",
+      row: 0,
+      col: 1,
+      url: "https://github.com/tecfu/pi-vimmode/blob/main/src/inline-link-hints.ts#L1",
+    },
+    { label: "b", row: 2, col: 6, url: "https://b.dev/2" },
+  ]);
+});
+
+test("does not join a URL that ends before the right edge", () => {
+  const width = 40;
+  const pad = (text: string) => text + " ".repeat(Math.max(0, width - text.length));
+  const targets = findVisibleLinkTargets([pad("see https://a.dev/1"), pad("and/more")]);
+  expect(targets.map((target) => target.url)).toEqual(["https://a.dev/1"]);
+});
+
+test("labels an OSC 8 link wrapped across rows once", () => {
+  const url = "https://github.com/tecfu/pi-vimmode/blob/main/README.md";
+  const link = (text: string) => `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
+  const targets = findVisibleLinkTargets([` ${link(url.slice(0, 30))}`, ` ${link(url.slice(30))}`]);
+  expect(targets).toEqual([{ label: "a", row: 0, col: 1, url }]);
+});
+
+test("reads the visible viewport from Pi's regular-mode renderer", () => {
+  const tui = {
+    previousLines: ["scrolled away", "row 0", "row 1", "prompt"],
+    terminal: { rows: 3 },
+  };
+  expect(readTranscriptScreenLines(tui)).toEqual(["row 0", "row 1", "prompt"]);
+  expect(readTranscriptScreenLines({ previousLines: ["a"], terminal: { rows: 5 } })).toEqual(["a"]);
+  expect(readTranscriptScreenLines({ previousLines: ["a"] })).toBeUndefined();
 });
 
 test("assigns labels in reading order and caps at 52 targets", () => {

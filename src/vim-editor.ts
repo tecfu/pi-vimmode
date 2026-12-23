@@ -1039,30 +1039,32 @@ export class VimEditor extends CustomEditor {
     return plan;
   }
 
+  private reportLinkHints(text: string): void {
+    this.modalState = { ...this.modalState, exMessage: { kind: "info", text } };
+    this.invalidate();
+  }
+
   private openLinkHints(): void {
     this.closeLinkHints();
     const urls = mergeLinkLists(
       this.transcriptLinks?.() ?? [],
       extractLinksFromText(this.getText()),
     );
-    const termWidth = this.terminalColumns();
-    const termHeight = this.terminalRows();
-    if (urls.length === 0 || !canShowReadOnlyPopup(termWidth, termHeight)) {
-      this.modalState = {
-        ...this.modalState,
-        exMessage: {
-          kind: "info",
-          text:
-            urls.length === 0
-              ? "No links found in the transcript"
-              : "Link hints unavailable: terminal too small",
-        },
-      };
+    const inline = this.openInlineLinkHints(urls);
+    if (inline === "shown") {
       this.invalidate();
       return;
     }
-    if (this.openInlineLinkHints(urls)) {
-      this.invalidate();
+    if (inline === "none") {
+      this.reportLinkHints("No links visible on screen");
+      return;
+    }
+    if (urls.length === 0) {
+      this.reportLinkHints("No links found in the transcript");
+      return;
+    }
+    if (!canShowReadOnlyPopup(this.terminalColumns(), this.terminalRows())) {
+      this.reportLinkHints("Link hints unavailable: terminal too small");
       return;
     }
     let handle: OverlayHandle | undefined;
@@ -1129,11 +1131,18 @@ export class VimEditor extends CustomEditor {
     return true;
   }
 
-  private openInlineLinkHints(urls: readonly string[]): boolean {
+  /**
+   * Draws labels over the links on screen. "unavailable" means the renderer
+   * exposes no frame, so the caller falls back to the overlay list.
+   */
+  private openInlineLinkHints(urls: readonly string[]): "shown" | "none" | "unavailable" {
     const lines = readTranscriptScreenLines(this.tui);
-    if (!lines || lines.length === 0) return false;
-    const targets = findVisibleLinkTargets(lines, { allowedUrls: new Set(urls) });
-    if (targets.length === 0) return false;
+    if (!lines) return "unavailable";
+    const targets = findVisibleLinkTargets(lines, {
+      knownUrls: urls,
+      width: this.terminalColumns(),
+    });
+    if (targets.length === 0) return "none";
     const handles: OverlayHandle[] = [];
     const keyed = new Map<string, string>();
     for (const target of targets) {
@@ -1155,7 +1164,7 @@ export class VimEditor extends CustomEditor {
       handles.push(handle);
     }
     this.inlineLinkHints = { keyed, handles };
-    return true;
+    return "shown";
   }
 
   private applyLinkSelection(url: string): void {

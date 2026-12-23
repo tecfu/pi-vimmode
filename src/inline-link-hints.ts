@@ -4,12 +4,17 @@ import { LINK_HINT_LABELS } from "./link-hints-overlay.ts";
 import { findBareUrlSpans } from "./transcript-links.ts";
 
 /**
- * In-place link hints for Pi's fullscreen transcript.
+ * In-place link hints over Pi's rendered transcript.
  *
- * Pi's TuiAltScreen exposes `getScreenLines()` and the primary scroll view at
- * runtime, but they are not part of the public TUI interface. Keep those
- * lookups in one feature-detected adapter so a future Pi change degrades to
- * the overlay list instead of breaking the editor.
+ * Pi's renderers keep the last frame but do not expose it through the public
+ * TUI interface: fullscreen (TuiAltScreen) has `getScreenLines()` plus the
+ * primary scroll view, and regular mode (TuiMainScreen) keeps `previousLines`.
+ * Keep those lookups in one feature-detected adapter so a future Pi change
+ * degrades to the overlay list instead of breaking the editor.
+ *
+ * Every http(s) link visible on screen gets a label, not only the ones that
+ * appear verbatim in session text: a URL in a tool call, a truncated tool
+ * row, or a URL wrapped across rows is still what the user is looking at.
  */
 
 export type VisibleLinkTarget = {
@@ -22,134 +27,197 @@ export type VisibleLinkTarget = {
 type TranscriptScreenTui = {
   getScreenLines?: () => unknown;
   getPrimaryScrollView?: () => unknown;
+  previousLines?: unknown;
+  terminal?: { rows?: unknown };
 };
+
+/** A wrapped URL is cut at most this many columns before the row's right edge. */
+const WRAP_EDGE_SLACK = 4;
+/** Shortest visible URL prefix that may resolve to a longer known URL. */
+const MIN_PREFIX_LENGTH = 12;
+const URL_CONTINUATION_RE = /^[^\s<>"'`]+/;
 
 function isHttpUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
 
-/** Last rendered transcript rows, or undefined when the renderer cannot provide them. */
-export function readTranscriptScreenLines(tui: unknown): string[] | undefined {
-  const renderer = tui as TranscriptScreenTui | null | undefined;
-  if (!renderer || typeof renderer.getScreenLines !== "function") return undefined;
-  let raw: unknown;
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((line) => typeof line === "string");
+}
+
+function callSafely(fn: () => unknown): unknown {
   try {
-    raw = renderer.getScreenLines();
+    return fn();
   } catch {
     return undefined;
   }
-  if (!Array.isArray(raw) || !raw.every((line): line is string => typeof line === "string")) {
+}
+
+function transcriptViewportHeight(renderer: TranscriptScreenTui): number | undefined {
+  if (typeof renderer.getPrimaryScrollView !== "function") return undefined;
+  const scrollView = callSafely(() => renderer.getPrimaryScrollView!()) as
+    | { viewportHeight?: unknown }
+    | undefined;
+  const height = scrollView?.viewportHeight;
+  return typeof height === "number" && Number.isFinite(height) && height >= 0
+    ? Math.floor(height)
+    : undefined;
+}
+
+function fullscreenScreenLines(renderer: TranscriptScreenTui): string[] | undefined {
+  const raw = callSafely(() => renderer.getScreenLines!());
+  if (!isStringArray(raw)) return undefined;
+  const height = transcriptViewportHeight(renderer);
+  return height === undefined ? raw : raw.slice(0, height);
+}
+
+/**
+ * Regular mode keeps the whole rendered buffer; the terminal shows its last
+ * `rows` lines, and overlay rows are relative to that viewport.
+ */
+function regularScreenLines(renderer: TranscriptScreenTui): string[] | undefined {
+  const lines = renderer.previousLines;
+  const rows = renderer.terminal?.rows;
+  if (!isStringArray(lines) || typeof rows !== "number" || !Number.isFinite(rows) || rows <= 0) {
     return undefined;
   }
-  let lines = raw;
-  if (typeof renderer.getPrimaryScrollView === "function") {
-    try {
-      const scrollView = renderer.getPrimaryScrollView() as
-        | { viewportHeight?: unknown }
-        | undefined;
-      const height = scrollView?.viewportHeight;
-      if (typeof height === "number" && Number.isFinite(height) && height >= 0) {
-        lines = lines.slice(0, Math.max(0, Math.floor(height)));
-      }
-    } catch {
-      // Keep the full screen lines when the viewport probe fails.
-    }
-  }
-  return lines;
+  return lines.slice(Math.max(0, lines.length - Math.floor(rows)));
+}
+
+/** Last rendered screen rows, or undefined when the renderer cannot provide them. */
+export function readTranscriptScreenLines(tui: unknown): string[] | undefined {
+  const renderer = tui as TranscriptScreenTui | null | undefined;
+  if (!renderer) return undefined;
+  if (typeof renderer.getScreenLines === "function") return fullscreenScreenLines(renderer);
+  return regularScreenLines(renderer);
 }
 
 type Osc8Span = { start: number; end: number; url: string };
 
 function findOsc8Spans(line: string, width: number): Osc8Span[] {
   const spans: Osc8Span[] = [];
-  let start: number | undefined;
+  let start = 0;
   let activeUrl: string | undefined;
-  let currentColumn = 0;
-  const flush = () => {
-    if (start !== undefined && activeUrl !== undefined) {
-      spans.push({ start, end: currentColumn, url: activeUrl });
-    }
-    start = undefined;
-    activeUrl = undefined;
-  };
-  for (let column = 0; column < width; column++) {
-    currentColumn = column;
-    const raw = getOsc8LinkAtColumn(line, column);
+  for (let column = 0; column <= width; column++) {
+    const raw = column < width ? getOsc8LinkAtColumn(line, column) : undefined;
     const url = raw !== undefined && isHttpUrl(raw) ? raw : undefined;
-    if (url !== activeUrl) {
-      flush();
-      activeUrl = url;
-      if (url !== undefined) start = column;
-    }
+    if (url === activeUrl) continue;
+    if (activeUrl !== undefined) spans.push({ start, end: column, url: activeUrl });
+    activeUrl = url;
+    start = column;
   }
-  currentColumn = width;
-  flush();
   return spans;
 }
 
-function visibleColumnForIndex(plain: string, index: number): number {
-  return visibleWidth(plain.slice(0, index));
+type ScreenRow = { plain: string; width: number; osc8: Osc8Span[] };
+
+function toScreenRow(line: string): ScreenRow {
+  const width = visibleWidth(line);
+  return {
+    plain: stripTerminalSequences(line),
+    width,
+    osc8: width > 0 ? findOsc8Spans(line, width) : [],
+  };
 }
 
-export type FindVisibleLinkTargetsOptions = {
-  /** When provided, only these URLs receive hints. */
-  allowedUrls?: ReadonlySet<string>;
-  maxTargets?: number;
-};
-
-function isAllowed(url: string, allowed: ReadonlySet<string> | undefined): boolean {
-  return allowed === undefined || allowed.has(url);
+/** Without the terminal width, the widest row approximates it: rendered rows are padded to it. */
+function screenWidth(rows: readonly ScreenRow[]): number {
+  return rows.reduce((max, row) => Math.max(max, row.width), 0);
 }
 
 type LineLinkSpan = { col: number; url: string };
 
-function lineLinkSpans(line: string, allowed: ReadonlySet<string> | undefined): LineLinkSpan[] {
-  const width = visibleWidth(line);
-  if (width <= 0) return [];
-  const osc8 = findOsc8Spans(line, width);
+/** A plain URL that runs to the row's right edge continues at the start of the next row. */
+function joinWrappedUrl(
+  rows: readonly ScreenRow[],
+  row: number,
+  url: string,
+  endIndex: number,
+  width: number,
+): string {
+  let joined = url;
+  let current = rows[row];
+  let end = endIndex;
+  for (let next = row + 1; current && next < rows.length; next++) {
+    const rest = current.plain.slice(end);
+    const edge = visibleWidth(current.plain.slice(0, end));
+    if (rest.trim() !== "" || edge < width - WRAP_EDGE_SLACK) break;
+    const following = rows[next]!.plain;
+    const indent = following.length - following.trimStart().length;
+    const piece = URL_CONTINUATION_RE.exec(following.slice(indent))?.[0];
+    if (!piece || isHttpUrl(piece)) break;
+    joined += piece;
+    current = rows[next];
+    end = indent + piece.length;
+  }
+  return findBareUrlSpans(joined)[0]?.url ?? url;
+}
+
+function bareSpans(rows: readonly ScreenRow[], row: number, width: number): LineLinkSpan[] {
+  const current = rows[row]!;
   const spans: LineLinkSpan[] = [];
-  for (const span of osc8) {
-    if (isAllowed(span.url, allowed)) spans.push({ col: span.start, url: span.url });
+  for (const bare of findBareUrlSpans(current.plain)) {
+    const col = visibleWidth(current.plain.slice(0, bare.index));
+    if (current.osc8.some((span) => col >= span.start && col < span.end)) continue;
+    const url = joinWrappedUrl(rows, row, bare.url, bare.index + bare.length, width);
+    spans.push({ col, url });
   }
-  const plain = stripTerminalSequences(line);
-  for (const bare of findBareUrlSpans(plain)) {
-    if (!isAllowed(bare.url, allowed)) continue;
-    const col = visibleColumnForIndex(plain, bare.index);
-    if (osc8.some((span) => col >= span.start && col < span.end)) continue;
-    spans.push({ col, url: bare.url });
-  }
+  return spans;
+}
+
+/** An OSC 8 link wrapped onto this row repeats the previous row's last link: label it once. */
+function continuesPreviousRow(rows: readonly ScreenRow[], row: number, span: Osc8Span): boolean {
+  const previous = rows[row - 1]?.osc8.at(-1);
+  if (!previous || previous.url !== span.url) return false;
+  const current = rows[row]!;
+  return span.start === current.plain.length - current.plain.trimStart().length;
+}
+
+function lineLinkSpans(rows: readonly ScreenRow[], row: number, width: number): LineLinkSpan[] {
+  const spans: LineLinkSpan[] = rows[row]!.osc8.filter(
+    (span) => !continuesPreviousRow(rows, row, span),
+  ).map((span) => ({ col: span.start, url: span.url }));
+  spans.push(...bareSpans(rows, row, width));
   spans.sort((left, right) => left.col - right.col);
   return spans;
 }
 
-function appendRowTargets(
-  row: number,
-  spans: readonly LineLinkSpan[],
-  targets: VisibleLinkTarget[],
-  maxTargets: number,
-): void {
-  const seenColumns = new Set<number>();
-  for (const span of spans) {
-    if (targets.length >= maxTargets) return;
-    if (seenColumns.has(span.col)) continue;
-    seenColumns.add(span.col);
-    const label = LINK_HINT_LABELS[targets.length];
-    if (label === undefined) return;
-    targets.push({ row, col: span.col, url: span.url, label });
-  }
+/**
+ * The full URL for a visible one: itself when known, else the first known URL
+ * it is a prefix of (a truncated tool row), else what the screen shows.
+ */
+function resolveUrl(visible: string, knownUrls: readonly string[]): string {
+  if (knownUrls.includes(visible) || visible.length < MIN_PREFIX_LENGTH) return visible;
+  return knownUrls.find((known) => known.startsWith(visible)) ?? visible;
 }
 
-/** Visible http(s) link cells on rendered transcript rows, in reading order. */
+export type FindVisibleLinkTargetsOptions = {
+  /** Full URLs from the session, used to complete truncated on-screen URLs. */
+  knownUrls?: readonly string[];
+  /** Terminal columns; a plain URL reaching this edge is treated as wrapped. */
+  width?: number;
+  maxTargets?: number;
+};
+
+/** Visible http(s) link cells on rendered screen rows, in reading order. */
 export function findVisibleLinkTargets(
   lines: readonly string[],
   options: FindVisibleLinkTargetsOptions = {},
 ): VisibleLinkTarget[] {
   const maxTargets = Math.max(0, Math.floor(options.maxTargets ?? LINK_HINT_LABELS.length));
-  const allowed = options.allowedUrls;
+  const knownUrls = options.knownUrls ?? [];
+  const rows = lines.map(toScreenRow);
+  const width = options.width ?? screenWidth(rows);
   const targets: VisibleLinkTarget[] = [];
-  for (let row = 0; row < lines.length && targets.length < maxTargets; row++) {
-    const spans = lineLinkSpans(lines[row] ?? "", allowed);
-    appendRowTargets(row, spans, targets, maxTargets);
+  for (let row = 0; row < rows.length && targets.length < maxTargets; row++) {
+    const seenColumns = new Set<number>();
+    for (const span of lineLinkSpans(rows, row, width)) {
+      const label = LINK_HINT_LABELS[targets.length];
+      if (label === undefined || targets.length >= maxTargets) break;
+      if (seenColumns.has(span.col)) continue;
+      seenColumns.add(span.col);
+      targets.push({ row, col: span.col, url: resolveUrl(span.url, knownUrls), label });
+    }
   }
   return targets;
 }

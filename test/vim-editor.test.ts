@@ -1859,7 +1859,7 @@ test("gf draws inline hints over visible transcript links from the prompt window
   expect(overlays.every((overlay) => overlay.hidden)).toBe(true);
 });
 
-test("link hints fall back to the overlay list when no link is visible on screen", () => {
+test("link hints report instead of opening the overlay list when no link is visible on screen", () => {
   const { editor, overlays, setTranscriptScreen } = createEditor(
     { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
     { warnings: [] },
@@ -1871,8 +1871,33 @@ test("link hints fall back to the overlay list when no link is visible on screen
   editor.setText("hello");
 
   typeKeys(editor, ["g", "f"]);
+  expect(overlays).toHaveLength(0);
+  expect((editor as unknown as { modalState: ModalState }).modalState.exMessage).toEqual({
+    kind: "info",
+    text: "No links visible on screen",
+  });
+});
+
+test("link hints label visible links that never appear in session text", () => {
+  const opened: string[] = [];
+  setLinkOpenerForTesting((url) => opened.push(url));
+  const { editor, overlays, setTranscriptScreen } = createEditor(
+    { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => [] },
+  );
+  setTranscriptScreen({ lines: ["$ gh run view https://tool.dev/run/1"], viewportHeight: 1 });
+
+  editor.handleInput("\x17");
+  editor.handleInput("w");
+  editor.handleInput("f");
   expect(overlays).toHaveLength(1);
-  expect(overlays[0]!.options).toMatchObject({ anchor: "center" });
+  expect(overlays[0]!.options).toMatchObject({ row: 0, col: 14, nonCapturing: true });
+
+  editor.handleInput("a");
+  expect(opened).toEqual(["https://tool.dev/run/1"]);
 });
 
 test("transcript window f without links reports instead of opening an overlay", () => {
