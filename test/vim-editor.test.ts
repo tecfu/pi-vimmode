@@ -1776,8 +1776,8 @@ test("transcript window f draws inline hint labels over visible transcript links
     maxHeight: 1,
     nonCapturing: true,
   });
-  expect(overlays[0]!.component.render(1).join("")).toContain("a");
-  expect(overlays[1]!.component.render(1).join("")).toContain("b");
+  expect(overlays[0]!.component.render(1).join("")).toBe("\x1b[1m\x1b[31ma\x1b[0m");
+  expect(overlays[1]!.component.render(1).join("")).toBe("\x1b[1m\x1b[31mb\x1b[0m");
 
   editor.handleInput("b");
   expect(opened).toEqual(["https://b.dev/2"]);
@@ -1786,6 +1786,29 @@ test("transcript window f draws inline hint labels over visible transcript links
 
   editor.handleInput("p");
   expect(editor.getText()).toBe("hellohttps://b.dev/2");
+});
+
+test("inline link hint labels use the configured EasyMotion label color, bold", () => {
+  setLinkOpenerForTesting(() => {});
+  const { editor, overlays, setTranscriptScreen } = createEditor(
+    {
+      ...DEFAULT_VIM_OPTIONS,
+      startMode: "normal",
+      easymotion: { ...DEFAULT_VIM_OPTIONS.easymotion, labelColor: "\x1b[38;5;208m" },
+    } as typeof DEFAULT_VIM_OPTIONS,
+    { warnings: [] },
+    false,
+    {},
+    { transcriptLinks: () => ["https://a.dev/1"] },
+  );
+  setTranscriptScreen({ lines: ["see https://a.dev/1", "prompt"], viewportHeight: 1 });
+
+  editor.handleInput("\x17");
+  editor.handleInput("w");
+  editor.handleInput("f");
+
+  expect(overlays).toHaveLength(1);
+  expect(overlays[0]!.component.render(1).join("")).toBe("\x1b[1m\x1b[38;5;208ma\x1b[0m");
 });
 
 test("escape hides inline link hints without opening a URL", () => {

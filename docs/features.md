@@ -432,7 +432,7 @@ Keys take their meaning from the active window:
 
 `gf` opens the same hints from normal mode without switching windows, which is the discoverable path when you have not used the window prefix yet.
 
-Labels use the same `a`-`zA`-`Z` pool as EasyMotion (at most 52 links). In Pi's fullscreen mode, labels are drawn directly over the first cell of each visible link in the transcript viewport, like EasyMotion labels on the prompt, and pressing a label opens that link. When no link is visible on screen or Pi does not expose its rendered transcript rows (for example regular mode), hints fall back to an overlay list of every transcript and prompt link, where `j`/`k`/arrows and `Enter` move and select, and extra links beyond 52 are reported as not shown.
+Labels use the same `a`-`zA`-`Z` pool as EasyMotion (at most 52 links). In Pi's fullscreen mode, labels are drawn directly over the first cell of each visible link in the transcript viewport, like EasyMotion labels on the prompt, and pressing a label opens that link. These labels are bold and take EasyMotion's color, `piVimMode.easymotion.labelColor`. When no link is visible on screen or Pi does not expose its rendered transcript rows (for example regular mode), hints fall back to an overlay list of every transcript and prompt link, where `j`/`k`/arrows and `Enter` move and select, and extra links beyond 52 are reported as not shown.
 
 Confirm which build is actually loaded with `:vimmode inspect`: it names the loaded entry (`git` installs load root `index.ts`, npm installs load `dist/index.js`), that file's timestamp and size, and the feature flags this build proves are present (`features=windows,link-hints`). A stale install is otherwise indistinguishable from a feature that does not work.
 

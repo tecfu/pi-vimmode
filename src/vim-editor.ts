@@ -1139,7 +1139,10 @@ export class VimEditor extends CustomEditor {
     for (const target of targets) {
       keyed.set(target.label, target.url);
       const handle = this.tui.showOverlay(
-        new InlineLinkHintLabelComponent(target.label, this.overlayTheme),
+        new InlineLinkHintLabelComponent(
+          target.label,
+          easymotionForOptions(this.options).labelColor,
+        ),
         {
           row: target.row,
           col: target.col,

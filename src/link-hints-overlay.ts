@@ -8,6 +8,10 @@ import {
   type TUI,
 } from "@earendil-works/pi-tui";
 
+import { ANSI_RESET } from "./render.ts";
+
+const ANSI_BOLD = "\x1b[1m";
+
 const LABELS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
 /** Label pool shared with EasyMotion: at most 52 hint targets at once. */
@@ -37,17 +41,22 @@ function fit(text: string, width: number): string {
   return truncated + " ".repeat(Math.max(0, width - visibleWidth(truncated)));
 }
 
-/** Single-cell label drawn over a visible transcript link in fullscreen mode. */
+/**
+ * Single-cell label drawn over a visible transcript link in fullscreen mode.
+ *
+ * Styled like EasyMotion's prompt labels: the same configured ANSI
+ * `easymotion.labelColor`, plus bold. pi's `EditorTheme` has no `fg`/`bold`,
+ * so the label cannot be styled through the theme.
+ */
 export class InlineLinkHintLabelComponent implements Component {
   constructor(
     private readonly label: string,
-    private readonly theme: EditorTheme,
+    private readonly labelColor: string,
   ) {}
 
   render(width: number): string[] {
     if (width <= 0) return [""];
-    const themed = styleForTheme(this.theme);
-    return [fit(themed.bold(themed.fg("accent", this.label)), width)];
+    return [fit(`${ANSI_BOLD}${this.labelColor}${this.label}${ANSI_RESET}`, width)];
   }
 
   invalidate(): void {
