@@ -1,5 +1,8 @@
 import { getOsc8LinkAtColumn, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 
+import type { FileLocation } from "./file-links.ts";
+
+import { findPathSpans } from "./file-links.ts";
 import { LINK_HINT_LABELS } from "./link-hints-overlay.ts";
 import { findBareUrlSpans } from "./transcript-links.ts";
 
@@ -20,8 +23,11 @@ import { findBareUrlSpans } from "./transcript-links.ts";
 export type VisibleLinkTarget = {
   row: number;
   col: number;
+  /** The URL to open, or the file reference as shown on screen. */
   url: string;
   label: string;
+  /** Set when the target is a local file rather than a web link. */
+  file?: FileLocation;
 };
 
 type TranscriptScreenTui = {
@@ -39,6 +45,10 @@ const URL_CONTINUATION_RE = /^[^\s<>"'`]+/;
 
 function isHttpUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
+}
+
+function isHintableOsc8(url: string): boolean {
+  return isHttpUrl(url) || /^file:\/\//i.test(url);
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -100,7 +110,7 @@ function findOsc8Spans(line: string, width: number): Osc8Span[] {
   let activeUrl: string | undefined;
   for (let column = 0; column <= width; column++) {
     const raw = column < width ? getOsc8LinkAtColumn(line, column) : undefined;
-    const url = raw !== undefined && isHttpUrl(raw) ? raw : undefined;
+    const url = raw !== undefined && isHintableOsc8(raw) ? raw : undefined;
     if (url === activeUrl) continue;
     if (activeUrl !== undefined) spans.push({ start, end: column, url: activeUrl });
     activeUrl = url;
@@ -125,7 +135,7 @@ function screenWidth(rows: readonly ScreenRow[]): number {
   return rows.reduce((max, row) => Math.max(max, row.width), 0);
 }
 
-type LineLinkSpan = { col: number; url: string };
+type LineLinkSpan = { col: number; url: string; kind: "url" | "file" };
 
 /** A plain URL that runs to the row's right edge continues at the start of the next row. */
 function joinWrappedUrl(
@@ -160,7 +170,17 @@ function bareSpans(rows: readonly ScreenRow[], row: number, width: number): Line
     const col = visibleWidth(current.plain.slice(0, bare.index));
     if (current.osc8.some((span) => col >= span.start && col < span.end)) continue;
     const url = joinWrappedUrl(rows, row, bare.url, bare.index + bare.length, width);
-    spans.push({ col, url });
+    spans.push({ col, url, kind: "url" });
+  }
+  return spans;
+}
+
+function fileSpans(row: ScreenRow): LineLinkSpan[] {
+  const spans: LineLinkSpan[] = [];
+  for (const path of findPathSpans(row.plain)) {
+    const col = visibleWidth(row.plain.slice(0, path.index));
+    if (row.osc8.some((span) => col >= span.start && col < span.end)) continue;
+    spans.push({ col, url: path.text, kind: "file" });
   }
   return spans;
 }
@@ -176,8 +196,13 @@ function continuesPreviousRow(rows: readonly ScreenRow[], row: number, span: Osc
 function lineLinkSpans(rows: readonly ScreenRow[], row: number, width: number): LineLinkSpan[] {
   const spans: LineLinkSpan[] = rows[row]!.osc8.filter(
     (span) => !continuesPreviousRow(rows, row, span),
-  ).map((span) => ({ col: span.start, url: span.url }));
+  ).map((span) => ({
+    col: span.start,
+    url: span.url,
+    kind: isHttpUrl(span.url) ? ("url" as const) : ("file" as const),
+  }));
   spans.push(...bareSpans(rows, row, width));
+  spans.push(...fileSpans(rows[row]!));
   spans.sort((left, right) => left.col - right.col);
   return spans;
 }
@@ -196,28 +221,53 @@ export type FindVisibleLinkTargetsOptions = {
   knownUrls?: readonly string[];
   /** Terminal columns; a plain URL reaching this edge is treated as wrapped. */
   width?: number;
+  /** Resolves an on-screen file reference to an existing file; without it, files get no hints. */
+  resolveFile?: (reference: string) => FileLocation | undefined;
   maxTargets?: number;
 };
 
-/** Visible http(s) link cells on rendered screen rows, in reading order. */
+function toTarget(
+  span: LineLinkSpan,
+  row: number,
+  label: string,
+  options: FindVisibleLinkTargetsOptions,
+): VisibleLinkTarget | undefined {
+  if (span.kind === "url") {
+    return { row, col: span.col, url: resolveUrl(span.url, options.knownUrls ?? []), label };
+  }
+  const file = options.resolveFile?.(span.url);
+  return file ? { row, col: span.col, url: span.url, label, file } : undefined;
+}
+
+function appendRowTargets(
+  row: number,
+  spans: readonly LineLinkSpan[],
+  targets: VisibleLinkTarget[],
+  maxTargets: number,
+  options: FindVisibleLinkTargetsOptions,
+): void {
+  const seenColumns = new Set<number>();
+  for (const span of spans) {
+    const label = targets.length < maxTargets ? LINK_HINT_LABELS[targets.length] : undefined;
+    if (label === undefined) return;
+    const target = seenColumns.has(span.col) ? undefined : toTarget(span, row, label, options);
+    if (!target) continue;
+    seenColumns.add(span.col);
+    targets.push(target);
+  }
+}
+
+/** Visible http(s) links and existing local files on rendered screen rows, in reading order. */
 export function findVisibleLinkTargets(
   lines: readonly string[],
   options: FindVisibleLinkTargetsOptions = {},
 ): VisibleLinkTarget[] {
   const maxTargets = Math.max(0, Math.floor(options.maxTargets ?? LINK_HINT_LABELS.length));
-  const knownUrls = options.knownUrls ?? [];
   const rows = lines.map(toScreenRow);
   const width = options.width ?? screenWidth(rows);
   const targets: VisibleLinkTarget[] = [];
   for (let row = 0; row < rows.length && targets.length < maxTargets; row++) {
-    const seenColumns = new Set<number>();
-    for (const span of lineLinkSpans(rows, row, width)) {
-      const label = LINK_HINT_LABELS[targets.length];
-      if (label === undefined || targets.length >= maxTargets) break;
-      if (seenColumns.has(span.col)) continue;
-      seenColumns.add(span.col);
-      targets.push({ row, col: span.col, url: resolveUrl(span.url, knownUrls), label });
-    }
+    appendRowTargets(row, lineLinkSpans(rows, row, width), targets, maxTargets, options);
   }
   return targets;
 }

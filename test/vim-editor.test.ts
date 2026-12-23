@@ -6,6 +6,9 @@ import {
   visibleWidth,
 } from "@earendil-works/pi-tui";
 import { afterEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { ModalState } from "../src/modal/types.ts";
 import type { ResolvedVimEditorOptions, VimDiagnostics, VimMode } from "../src/types.ts";
@@ -1917,6 +1920,77 @@ test("transcript window f without links reports instead of opening an overlay", 
     kind: "info",
     text: "No links found in the transcript",
   });
+});
+
+test("link hints open a visible local file in the editor at its line", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-vimmode-file-hint-"));
+  try {
+    mkdirSync(join(cwd, "src"));
+    writeFileSync(join(cwd, "src", "a.ts"), "export {};\n");
+    const opened: string[] = [];
+    setLinkOpenerForTesting((url) => opened.push(url));
+    const runs: Parameters<NonNullable<VimEditorOptions["fileEditorRun"]>>[0][] = [];
+    const { editor, overlays, setTranscriptScreen } = createEditor(
+      { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+      { warnings: [] },
+      false,
+      {},
+      {
+        transcriptLinks: () => [],
+        externalEditorCwd: () => cwd,
+        fileEditorCommand: () => "nvim",
+        fileEditorRun: async (options) => {
+          runs.push(options);
+          return { status: "complete" };
+        },
+      },
+    );
+    setTranscriptScreen({
+      lines: ["edit src/a.ts:12 or src/missing.ts:3 and https://a.dev/1"],
+      viewportHeight: 1,
+    });
+    editor.setText("hello");
+
+    editor.handleInput("\x17");
+    editor.handleInput("w");
+    editor.handleInput("f");
+    expect(overlays.map((overlay) => overlay.options.col)).toEqual([5, 41]);
+
+    editor.handleInput("a");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runs).toEqual([
+      { command: "nvim", location: { path: join(cwd, "src", "a.ts"), line: 12 }, cwd },
+    ]);
+    expect(opened).toEqual([]);
+    expect(
+      (editor as unknown as { modalState: ModalState }).modalState.activeWindow,
+    ).toBeUndefined();
+    editor.handleInput("p");
+    expect(editor.getText()).toBe("hellosrc/a.ts:12");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("link hints hand a local file to the OS when no editor is found", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-vimmode-file-hint-"));
+  try {
+    writeFileSync(join(cwd, "notes.md"), "# notes\n");
+    const opened: string[] = [];
+    setLinkOpenerForTesting((url) => opened.push(url));
+    const { editor, setTranscriptScreen } = createEditor(
+      { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+      { warnings: [] },
+      false,
+      {},
+      { externalEditorCwd: () => cwd, fileEditorCommand: () => undefined },
+    );
+    setTranscriptScreen({ lines: ["see ./notes.md"], viewportHeight: 1 });
+    typeKeys(editor, ["g", "f", "a"]);
+    expect(opened).toEqual([join(cwd, "notes.md")]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("search highlight rendering can be disabled", () => {

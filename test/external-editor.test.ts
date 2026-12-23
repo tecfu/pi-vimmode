@@ -15,8 +15,11 @@ import {
   editInExternalEditor,
   externalEditorCursorArgs,
   externalEditorExitCursorArgs,
+  createExecutableFinder,
+  fileEditorArgs,
   loadExternalEditorCommand,
   resolveExternalEditorCommand,
+  resolveFileEditorCommand,
 } from "../src/external-editor.ts";
 
 const FAKE_EDITOR_SCRIPT = `#!/usr/bin/env node
@@ -225,4 +228,41 @@ test("external editor failure leaves the prompt unchanged", async () => {
     rmSync(fake.directory, { recursive: true, force: true });
     rmSync(outputDirectory, { recursive: true, force: true });
   }
+});
+
+test("file editor prefers the configured editor, then nvim or vim found on PATH", () => {
+  expect(resolveFileEditorCommand({ externalEditor: "code -w" }, {}, () => undefined)).toBe(
+    "code -w",
+  );
+  expect(resolveFileEditorCommand({}, { EDITOR: "hx" }, () => undefined)).toBe("hx");
+  const found = (name: string) => (name === "vim" ? "C:\\Program Files\\Vim\\vim.exe" : undefined);
+  expect(resolveFileEditorCommand({}, {}, found)).toBe('"C:\\Program Files\\Vim\\vim.exe"');
+  expect(resolveFileEditorCommand({}, {}, () => undefined)).toBeUndefined();
+});
+
+test("executable finder reaches Git for Windows' vim beside git.exe", () => {
+  const files = new Set([
+    join("C:\\Git\\cmd", "git.exe"),
+    join("C:\\Git", "usr", "bin", "vim.exe"),
+  ]);
+  const find = createExecutableFinder(
+    { PATH: "C:\\Windows;C:\\Git\\cmd", PATHEXT: ".EXE" },
+    "win32",
+    (path) => files.has(path),
+  );
+  expect(find("vim")).toBe(join("C:\\Git", "usr", "bin", "vim.exe"));
+  expect(find("nvim")).toBeUndefined();
+});
+
+test("file editor arguments jump to the line in Vim-family editors only", () => {
+  expect(fileEditorArgs("nvim", { path: "/r/a.ts", line: 12, col: 5 })).toEqual([
+    "+call cursor(12,5)",
+    "/r/a.ts",
+  ]);
+  expect(fileEditorArgs('"C:/Vim/vim.exe"', { path: "a.ts", line: 3 })).toEqual([
+    "+call cursor(3,1)",
+    "a.ts",
+  ]);
+  expect(fileEditorArgs("vim", { path: "a.ts" })).toEqual(["a.ts"]);
+  expect(fileEditorArgs("notepad", { path: "a.ts", line: 3 })).toEqual(["a.ts"]);
 });

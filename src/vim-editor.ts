@@ -63,10 +63,19 @@ import { suggestExCommands } from "./ex.ts";
 import {
   editInExternalEditor,
   loadExternalEditorCommand,
+  loadFileEditorCommand,
+  openFileInEditor,
   type EditInExternalEditorOptions,
   type ExternalEditorResult,
+  type OpenFileInEditorOptions,
+  type OpenFileResult,
 } from "./external-editor.ts";
-import { findVisibleLinkTargets, readTranscriptScreenLines } from "./inline-link-hints.ts";
+import { resolveFileReference, type FileLocation } from "./file-links.ts";
+import {
+  findVisibleLinkTargets,
+  readTranscriptScreenLines,
+  type VisibleLinkTarget,
+} from "./inline-link-hints.ts";
 import {
   canShowReadOnlyPopup,
   READ_ONLY_POPUP_MIN_WIDTH,
@@ -271,6 +280,10 @@ export type VimEditorOptions = {
   externalEditorCwd?: () => string | undefined;
   /** Runs the external editor; injected by tests. */
   externalEditorRun?: (options: EditInExternalEditorOptions) => Promise<ExternalEditorResult>;
+  /** Resolves the editor for file link hints; undefined hands files to the OS. */
+  fileEditorCommand?: () => string | undefined;
+  /** Opens a file link in the editor; injected by tests. */
+  fileEditorRun?: (options: OpenFileInEditorOptions) => Promise<OpenFileResult>;
 };
 
 export type ResetTerminalCursorStyleOptions = {
@@ -310,8 +323,12 @@ export class VimEditor extends CustomEditor {
     options: EditInExternalEditorOptions,
   ) => Promise<ExternalEditorResult>;
   private externalEditorOpen = false;
+  private readonly fileEditorCommand?: () => string | undefined;
+  private readonly fileEditorRun?: (options: OpenFileInEditorOptions) => Promise<OpenFileResult>;
   private linkHintsOverlay: OverlayHandle | undefined;
-  private inlineLinkHints: { keyed: Map<string, string>; handles: OverlayHandle[] } | undefined;
+  private inlineLinkHints:
+    | { keyed: Map<string, VisibleLinkTarget>; handles: OverlayHandle[] }
+    | undefined;
   /** Set when insert-mode Ctrl-W is held back, awaiting w/Ctrl-W or a fallback delete-word. */
   private pendingInsertWindowKey = false;
 
@@ -342,6 +359,8 @@ export class VimEditor extends CustomEditor {
     this.externalEditorCommand = vimOptions?.externalEditorCommand;
     this.externalEditorCwd = vimOptions?.externalEditorCwd;
     this.externalEditorRun = vimOptions?.externalEditorRun;
+    this.fileEditorCommand = vimOptions?.fileEditorCommand;
+    this.fileEditorRun = vimOptions?.fileEditorRun;
     this.modalState = createModalState(this.options.startMode);
     this.originalHardwareCursorVisible = this.getHardwareCursorVisibility();
     this.applyTerminalCursorStyle(cursorStyleForMode(this.options, this.modalState.mode));
@@ -1120,10 +1139,11 @@ export class VimEditor extends CustomEditor {
     }
     const key = keySequence(data);
     if (key !== undefined && key.length === 1) {
-      const url = active.keyed.get(key);
-      if (url !== undefined) {
+      const target = active.keyed.get(key);
+      if (target !== undefined) {
         this.hideInlineLinkHints();
-        this.applyLinkSelection(url);
+        if (target.file) this.applyFileSelection(target.url, target.file);
+        else this.applyLinkSelection(target.url);
         this.tui.requestRender();
         return true;
       }
@@ -1138,15 +1158,17 @@ export class VimEditor extends CustomEditor {
   private openInlineLinkHints(urls: readonly string[]): "shown" | "none" | "unavailable" {
     const lines = readTranscriptScreenLines(this.tui);
     if (!lines) return "unavailable";
+    const cwd = this.externalEditorCwd?.() ?? process.cwd();
     const targets = findVisibleLinkTargets(lines, {
       knownUrls: urls,
       width: this.terminalColumns(),
+      resolveFile: (reference) => resolveFileReference(reference, { cwd }),
     });
     if (targets.length === 0) return "none";
     const handles: OverlayHandle[] = [];
-    const keyed = new Map<string, string>();
+    const keyed = new Map<string, VisibleLinkTarget>();
     for (const target of targets) {
-      keyed.set(target.label, target.url);
+      keyed.set(target.label, target);
       const handle = this.tui.showOverlay(
         new InlineLinkHintLabelComponent(
           target.label,
@@ -1174,6 +1196,42 @@ export class VimEditor extends CustomEditor {
     this.copyClipboard(url);
     openExternalLink(url);
     this.invalidate();
+  }
+
+  /** Yanks the reference as shown, returns to the prompt window, and opens the file. */
+  private applyFileSelection(reference: string, location: FileLocation): void {
+    const written = applyRegisterWrite(this.modalState, { type: "char", text: reference });
+    const { activeWindow: _window, pendingWindowPrefix: _prefix, ...promptState } = written.state;
+    this.modalState = promptState;
+    this.copyClipboard(reference);
+    this.invalidate();
+    void this.openFileLink(location);
+  }
+
+  private async openFileLink(location: FileLocation): Promise<void> {
+    if (this.externalEditorOpen) return;
+    const cwd = this.externalEditorCwd?.();
+    const command = this.fileEditorCommand
+      ? this.fileEditorCommand()
+      : loadFileEditorCommand({ cwd: cwd ?? process.cwd(), projectTrusted: false });
+    if (command === undefined) {
+      openExternalLink(location.path);
+      return;
+    }
+    this.externalEditorOpen = true;
+    try {
+      this.tui.stop?.();
+      const result = await (this.fileEditorRun ?? openFileInEditor)({ command, location, cwd });
+      if (result.status === "failed")
+        this.addRuntimeMessage({ kind: "error", text: result.message });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.addRuntimeMessage({ kind: "error", text: `Editor failed: ${message}` });
+    } finally {
+      this.externalEditorOpen = false;
+      this.tui.start?.();
+      this.tui.requestRender(true);
+    }
   }
 
   private openQueueManager(): void {

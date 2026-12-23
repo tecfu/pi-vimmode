@@ -2,7 +2,9 @@ import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
+
+import type { FileLocation } from "./file-links.ts";
 
 export type ExternalEditorCursor = {
   line: number;
@@ -65,6 +67,79 @@ export function loadExternalEditorCommand(options: ResolveExternalEditorOptions 
   const cwd = options.cwd ?? process.cwd();
   const settings = loadExternalEditorSettings(cwd, options.projectTrusted ?? false);
   return resolveExternalEditorCommand(settings, options.env, options.platform);
+}
+
+export type FindExecutable = (name: string) => string | undefined;
+
+function executableNames(
+  name: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): string[] {
+  if (platform !== "win32") return [name];
+  const extensions = (env.PATHEXT ?? ".EXE;.CMD;.BAT").split(";").filter(Boolean);
+  return [name, ...extensions.map((extension) => name + extension.toLowerCase())];
+}
+
+/** Finds `name` on PATH; on Windows also Git for Windows' bundled tools beside `git.exe`. */
+export function createExecutableFinder(
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  exists: (path: string) => boolean = existsSync,
+): FindExecutable {
+  const pathValue = env.PATH ?? env.Path ?? "";
+  const pathDirectories = pathValue.split(platform === "win32" ? ";" : delimiter).filter(Boolean);
+  // Git for Windows puts only cmd\ on PATH; its vim lives in usr\bin beside it.
+  const gitToolDirectories =
+    platform === "win32"
+      ? pathDirectories
+          .filter((directory) => exists(join(directory, "git.exe")))
+          .map((directory) => join(dirname(directory), "usr", "bin"))
+      : [];
+  const directories = [...pathDirectories, ...gitToolDirectories];
+  return (name) => {
+    for (const directory of directories) {
+      for (const candidate of executableNames(name, env, platform)) {
+        const path = join(directory, candidate);
+        if (exists(path)) return path;
+      }
+    }
+    return undefined;
+  };
+}
+
+function quoteCommandPath(path: string): string {
+  return /\s/.test(path) ? `"${path}"` : path;
+}
+
+/**
+ * Editor for opening a local file: Pi's configured editor (`externalEditor`,
+ * `VISUAL`, `EDITOR`) when one is set, else the first nvim or vim found.
+ * Undefined when neither exists, so the caller can hand the file to the OS.
+ */
+export function resolveFileEditorCommand(
+  settings: unknown,
+  env: NodeJS.ProcessEnv = process.env,
+  findExecutable: FindExecutable = createExecutableFinder(env),
+): string | undefined {
+  const configured = isRecord(settings) ? settings.externalEditor : undefined;
+  if (typeof configured === "string" && configured.trim() !== "") return configured;
+  const environmentEditor = env.VISUAL || env.EDITOR;
+  if (environmentEditor) return environmentEditor;
+  for (const name of ["nvim", "vim"]) {
+    const path = findExecutable(name);
+    if (path) return quoteCommandPath(path);
+  }
+  return undefined;
+}
+
+export function loadFileEditorCommand(
+  options: ResolveExternalEditorOptions = {},
+): string | undefined {
+  const cwd = options.cwd ?? process.cwd();
+  const settings = loadExternalEditorSettings(cwd, options.projectTrusted ?? false);
+  const env = options.env ?? process.env;
+  return resolveFileEditorCommand(settings, env, createExecutableFinder(env, options.platform));
 }
 
 function tokenizeCommand(command: string): string[] {
@@ -239,4 +314,66 @@ export async function editInExternalEditor(
       // Cleanup is best effort.
     }
   }
+}
+
+export type OpenFileInEditorOptions = {
+  command: string;
+  location: FileLocation;
+  cwd?: string;
+  platform?: NodeJS.Platform;
+};
+
+export type OpenFileResult = { status: "complete" } | { status: "failed"; message: string };
+
+/** Arguments that open `location` at its line and column in a Vim-family editor. */
+export function fileEditorArgs(command: string, location: FileLocation): string[] {
+  if (location.line === undefined || !isVimFamilyCommand(command)) return [location.path];
+  return [`+call cursor(${location.line},${location.col ?? 1})`, location.path];
+}
+
+/** cmd.exe joins arguments with spaces, so quote any that would split or be interpreted. */
+function quoteForCmd(arg: string): string {
+  return /^[\w.:\\/+=@-]+$/.test(arg) ? arg : `"${arg.replace(/"/g, '""')}"`;
+}
+
+function spawnFileEditor(
+  executable: string,
+  args: readonly string[],
+  cwd: string | undefined,
+  platform: NodeJS.Platform,
+): Promise<number | NodeJS.Signals | null> {
+  return new Promise((resolve) => {
+    const child =
+      platform === "win32"
+        ? spawn([executable, ...args].map(quoteForCmd).join(" "), {
+            stdio: "inherit",
+            cwd,
+            shell: true,
+          })
+        : spawn(executable, [...args], { stdio: "inherit", cwd });
+    child.on("error", () => resolve(null));
+    child.on("close", (code, signal) => resolve(code ?? signal));
+  });
+}
+
+/** Opens a local file in the editor and waits for it to exit. */
+export async function openFileInEditor(options: OpenFileInEditorOptions): Promise<OpenFileResult> {
+  const [executable, ...editorArgs] = tokenizeCommand(options.command);
+  if (!executable) {
+    return { status: "failed", message: `Failed to launch editor: ${options.command}` };
+  }
+  const exit = await spawnFileEditor(
+    executable,
+    [...editorArgs, ...fileEditorArgs(options.command, options.location)],
+    options.cwd,
+    options.platform ?? process.platform,
+  );
+  if (exit === null) {
+    return { status: "failed", message: `Failed to launch editor: ${options.command}` };
+  }
+  if (exit !== 0) {
+    const how = typeof exit === "number" ? `code ${exit}` : exit;
+    return { status: "failed", message: `Editor exited with ${how}: ${options.location.path}` };
+  }
+  return { status: "complete" };
 }
