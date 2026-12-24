@@ -44,6 +44,23 @@ test("skips a bare URL already covered by an OSC 8 hyperlink", () => {
   expect(targets).toEqual([{ label: "a", row: 0, col: 0, url: "https://a.dev/1" }]);
 });
 
+test("labels OSC 8 absolute file hrefs using the visible link text", () => {
+  const href = "/home/base/Documents/GitHub/mise-browser/main.js:4211";
+  const link = `\x1b]8;;${href}\x1b\\main.js\x1b]8;;\x1b\\`;
+  const file = { path: "/home/base/Documents/GitHub/mise-browser/main.js", line: 4211 };
+  const targets = findVisibleLinkTargets([`Fixed in ${link}:`], {
+    resolveFile: (reference) => (reference === href ? file : undefined),
+  });
+  expect(targets).toEqual([{ label: "a", row: 0, col: 9, url: href, file }]);
+});
+
+test("ignores non-local OSC 8 schemes", () => {
+  for (const href of ["mailto:dev@example.com", "javascript:alert(1)", "data:text/plain,hi"]) {
+    const line = `\x1b]8;;${href}\x1b\\link\x1b]8;;\x1b\\`;
+    expect(findVisibleLinkTargets([line], { resolveFile: () => ({ path: "/tmp/a" }) })).toEqual([]);
+  }
+});
+
 test("labels every visible link and completes truncated ones from known URLs", () => {
   const line = `${OSC8} and https://keep.dev/x and https://tool.dev/only-on-screen`;
   const targets = findVisibleLinkTargets([line, "tail https://known.dev/very/long\u2026"], {

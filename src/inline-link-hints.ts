@@ -47,8 +47,15 @@ function isHttpUrl(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
 
+function isLocalFileHref(url: string): boolean {
+  if (/^file:\/\//i.test(url) || /^~[\\/]/.test(url)) return true;
+  if (/^(?:[\\/]|[A-Za-z]:[\\/]|\.{1,2}[\\/])/.test(url)) return true;
+  if (/^[\w.@+~-]+(?:[\\/][\w.@+~-]+)+(?::\d+(?::\d+)?)?$/.test(url)) return true;
+  return /^[\w.@+~-]+\.[\w.-]+(?::\d+(?::\d+)?)?$/.test(url);
+}
+
 function isHintableOsc8(url: string): boolean {
-  return isHttpUrl(url) || /^file:\/\//i.test(url);
+  return isHttpUrl(url) || isLocalFileHref(url);
 }
 
 function isStringArray(value: unknown): value is string[] {

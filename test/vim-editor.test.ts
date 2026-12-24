@@ -1993,6 +1993,40 @@ test("link hints hand a local file to the OS when no editor is found", () => {
   }
 });
 
+test("link hints open a Markdown OSC 8 local-file target at its line", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-vimmode-file-hint-"));
+  try {
+    const target = join(cwd, "main.js");
+    writeFileSync(target, "const answer = 42;\n");
+    const runs: Parameters<NonNullable<VimEditorOptions["fileEditorRun"]>>[0][] = [];
+    const { editor, setTranscriptScreen } = createEditor(
+      { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+      { warnings: [] },
+      false,
+      {},
+      {
+        transcriptLinks: () => [],
+        externalEditorCwd: () => cwd,
+        fileEditorCommand: () => "nvim",
+        fileEditorRun: async (options) => {
+          runs.push(options);
+          return { status: "complete" };
+        },
+      },
+    );
+    const href = `${target}:4211`;
+    setTranscriptScreen({
+      lines: [`Fixed in \x1b]8;;${href}\x1b\\main.js\x1b]8;;\x1b\\:`],
+      viewportHeight: 1,
+    });
+    typeKeys(editor, ["g", "f", "a"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runs).toEqual([{ command: "nvim", location: { path: target, line: 4211 }, cwd }]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("link hints send PDF and SVG files to the OS default app instead of the editor", () => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-vimmode-file-hint-"));
   try {
