@@ -2,7 +2,7 @@ import { CONFIG_DIR_NAME, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, delimiter, join, posix, win32 } from "node:path";
 
 import type { FileLocation } from "./file-links.ts";
 
@@ -87,20 +87,21 @@ export function createExecutableFinder(
   platform: NodeJS.Platform = process.platform,
   exists: (path: string) => boolean = existsSync,
 ): FindExecutable {
+  const pathApi = platform === "win32" ? win32 : posix;
   const pathValue = env.PATH ?? env.Path ?? "";
   const pathDirectories = pathValue.split(platform === "win32" ? ";" : delimiter).filter(Boolean);
   // Git for Windows puts only cmd\ on PATH; its vim lives in usr\bin beside it.
   const gitToolDirectories =
     platform === "win32"
       ? pathDirectories
-          .filter((directory) => exists(join(directory, "git.exe")))
-          .map((directory) => join(dirname(directory), "usr", "bin"))
+          .filter((directory) => exists(pathApi.join(directory, "git.exe")))
+          .map((directory) => pathApi.join(pathApi.dirname(directory), "usr", "bin"))
       : [];
   const directories = [...pathDirectories, ...gitToolDirectories];
   return (name) => {
     for (const directory of directories) {
       for (const candidate of executableNames(name, env, platform)) {
-        const path = join(directory, candidate);
+        const path = pathApi.join(directory, candidate);
         if (exists(path)) return path;
       }
     }

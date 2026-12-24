@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 
 import {
   editInExternalEditor,
@@ -242,15 +242,15 @@ test("file editor prefers the configured editor, then nvim or vim found on PATH"
 
 test("executable finder reaches Git for Windows' vim beside git.exe", () => {
   const files = new Set([
-    join("C:\\Git\\cmd", "git.exe"),
-    join("C:\\Git", "usr", "bin", "vim.exe"),
+    win32.join("C:\\Git\\cmd", "git.exe"),
+    win32.join("C:\\Git", "usr", "bin", "vim.exe"),
   ]);
   const find = createExecutableFinder(
     { PATH: "C:\\Windows;C:\\Git\\cmd", PATHEXT: ".EXE" },
     "win32",
     (path) => files.has(path),
   );
-  expect(find("vim")).toBe(join("C:\\Git", "usr", "bin", "vim.exe"));
+  expect(find("vim")).toBe(win32.join("C:\\Git", "usr", "bin", "vim.exe"));
   expect(find("nvim")).toBeUndefined();
 });
 
