@@ -1993,6 +1993,39 @@ test("link hints hand a local file to the OS when no editor is found", () => {
   }
 });
 
+test("link hints send PDF and SVG files to the OS default app instead of the editor", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-vimmode-file-hint-"));
+  try {
+    writeFileSync(join(cwd, "drawing.pdf"), "%PDF-1.7\n");
+    writeFileSync(join(cwd, "chart.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>\n');
+    const opened: string[] = [];
+    const runs: Parameters<NonNullable<VimEditorOptions["fileEditorRun"]>>[0][] = [];
+    setLinkOpenerForTesting((url) => opened.push(url));
+    const { editor, setTranscriptScreen } = createEditor(
+      { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+      { warnings: [] },
+      false,
+      {},
+      {
+        transcriptLinks: () => [],
+        externalEditorCwd: () => cwd,
+        fileEditorCommand: () => "nvim",
+        fileEditorRun: async (options) => {
+          runs.push(options);
+          return { status: "complete" };
+        },
+      },
+    );
+    setTranscriptScreen({ lines: ["see ./drawing.pdf and ./chart.svg"], viewportHeight: 1 });
+    typeKeys(editor, ["g", "f", "a"]);
+    typeKeys(editor, ["g", "f", "b"]);
+    expect(opened).toEqual([join(cwd, "drawing.pdf"), join(cwd, "chart.svg")]);
+    expect(runs).toEqual([]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("search highlight rendering can be disabled", () => {
   const { editor } = createEditor({
     ...DEFAULT_VIM_OPTIONS,

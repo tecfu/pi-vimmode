@@ -70,6 +70,7 @@ import {
   type OpenFileInEditorOptions,
   type OpenFileResult,
 } from "./external-editor.ts";
+import { shouldUseDefaultApp } from "./file-handler.ts";
 import { resolveFileReference, type FileLocation } from "./file-links.ts";
 import {
   findVisibleLinkTargets,
@@ -1210,6 +1211,10 @@ export class VimEditor extends CustomEditor {
 
   private async openFileLink(location: FileLocation): Promise<void> {
     if (this.externalEditorOpen) return;
+    if (shouldUseDefaultApp(location.path)) {
+      openExternalLink(location.path);
+      return;
+    }
     const cwd = this.externalEditorCwd?.();
     const command = this.fileEditorCommand
       ? this.fileEditorCommand()
