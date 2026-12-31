@@ -139,7 +139,7 @@ const osc8 = (url: string, text: string) => `\x1b]8;;${url}\x1b\\${text}\x1b]8;;
 const ROOT = process.platform === "win32" ? "C:/w" : "/w";
 const FILE_URL = process.platform === "win32" ? "file:///C:/w/src/a.ts" : "file:///w/src/a.ts";
 const fakeResolve = (reference: string) => {
-  const match = /^(?:file:\/\/\/?)?(.*?)(?::(\d+))?$/.exec(reference)!;
+  const match = /^(?:file:\/\/)?(.*?)(?::(\d+))?$/.exec(reference)!;
   const raw = match[1]!;
   const path = raw.startsWith("src/") ? `${ROOT}/${raw}` : raw.replace(/^\/(?=[A-Z]:)/, "");
   if (!path.endsWith("src/a.ts")) return undefined;
