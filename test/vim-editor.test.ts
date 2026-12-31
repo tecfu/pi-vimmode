@@ -1972,6 +1972,35 @@ test("link hints open a visible local file in the editor at its line", async () 
   }
 });
 
+test("link hints open an anchored local file that does not exist yet in the editor", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-vimmode-file-hint-"));
+  try {
+    const missing = join(cwd, "pi-blackhole", "diag.log");
+    const runs: Parameters<NonNullable<VimEditorOptions["fileEditorRun"]>>[0][] = [];
+    const { editor, setTranscriptScreen } = createEditor(
+      { ...DEFAULT_VIM_OPTIONS, startMode: "normal" },
+      { warnings: [] },
+      false,
+      {},
+      {
+        transcriptLinks: () => [],
+        externalEditorCwd: () => cwd,
+        fileEditorCommand: () => "nvim",
+        fileEditorRun: async (options) => {
+          runs.push(options);
+          return { status: "complete" };
+        },
+      },
+    );
+    setTranscriptScreen({ lines: [`diagnostics go to ${missing}`], viewportHeight: 1 });
+    typeKeys(editor, ["g", "f", "a"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runs).toEqual([{ command: "nvim", location: { path: missing }, cwd }]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("link hints hand a local file to the OS when no editor is found", () => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-vimmode-file-hint-"));
   try {

@@ -8,9 +8,11 @@ import { findBareUrlSpans } from "./transcript-links.ts";
 /**
  * Local file references in chat output: absolute Windows or POSIX paths,
  * `~/` and relative paths with a directory, `file://` URLs, each with an
- * optional `:line[:col]` (or `#Lline` on a file URL). A reference only counts
- * when it names an existing file, which is what keeps prose like `and/or`
- * from getting a hint.
+ * optional `:line[:col]` (or `#Lline` on a file URL). Explicit anchored
+ * references (`~/`, absolute, `./`/`../`, `file:`) count even before the file
+ * exists, so logs mentioned in changelog entries remain openable; ambiguous
+ * relative references only count when they name an existing file, which is
+ * what keeps prose like `and/or` from getting a hint.
  */
 
 export type FileLocation = { path: string; line?: number; col?: number };
@@ -102,6 +104,10 @@ export type ResolveFileReferenceOptions = {
   isFile?: (path: string) => boolean;
 };
 
+function isExplicitFileReference(text: string): boolean {
+  return /^(?:file:|~[\\/]|\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/i.test(text);
+}
+
 function defaultIsFile(path: string): boolean {
   try {
     return existsSync(path) && statSync(path).isFile();
@@ -122,7 +128,7 @@ function candidatePaths(path: string, options: ResolveFileReferenceOptions): str
   return candidates;
 }
 
-/** The existing file a reference names, or undefined when it names none. */
+/** The file a reference names (an explicit anchored path may not exist yet), or undefined. */
 export function resolveFileReference(
   text: string,
   options: ResolveFileReferenceOptions,
@@ -130,6 +136,9 @@ export function resolveFileReference(
   const parsed = parseFileReference(text);
   if (!parsed || parsed.path === "") return undefined;
   const isFile = options.isFile ?? defaultIsFile;
-  const path = candidatePaths(parsed.path, options).find((candidate) => isFile(candidate));
-  return path === undefined ? undefined : { ...parsed, path };
+  const candidates = candidatePaths(parsed.path, options);
+  const existing = candidates.find((candidate) => isFile(candidate));
+  if (existing !== undefined) return { ...parsed, path: existing };
+  if (!isExplicitFileReference(text)) return undefined;
+  return { ...parsed, path: candidates[0]! };
 }

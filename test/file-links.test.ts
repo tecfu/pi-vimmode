@@ -34,7 +34,7 @@ test("parses line and column from path suffixes and file URL anchors", () => {
   expect(parseFileReference(`${pathToFileURL(path).href}#L7`)).toEqual({ path, line: 7 });
 });
 
-test("resolves only references naming an existing file", () => {
+test("resolves existing files and explicit anchored references that do not exist yet", () => {
   const existing = new Set([resolve("/repo", "src/a.ts"), resolve("/home/me", "notes.md")]);
   const isFile = (path: string) => existing.has(path);
   const options = { cwd: "/repo", home: "/home/me", isFile };
@@ -43,6 +43,19 @@ test("resolves only references naming an existing file", () => {
     line: 12,
   });
   expect(resolveFileReference("~/notes.md", options)?.path).toBe(resolve("/home/me", "notes.md"));
+  expect(resolveFileReference("~/.pi/agent/pi-blackhole/diag.log", options)).toEqual({
+    path: resolve("/home/me", ".pi/agent/pi-blackhole/diag.log"),
+  });
+  expect(resolveFileReference("/var/log/new.log:8", options)).toEqual({
+    path: "/var/log/new.log",
+    line: 8,
+  });
+  expect(resolveFileReference("./new.log", options)?.path).toBe(resolve("/repo", "new.log"));
+  expect(resolveFileReference("file:///tmp/missing.log#L3", options)).toEqual({
+    path: "/tmp/missing.log",
+    line: 3,
+  });
+  expect(resolveFileReference("src/missing.ts", options)).toBeUndefined();
   expect(resolveFileReference("and/or", options)).toBeUndefined();
 });
 

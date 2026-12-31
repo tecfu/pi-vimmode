@@ -253,7 +253,7 @@ export type FindVisibleLinkTargetsOptions = {
   knownUrls?: readonly string[];
   /** Terminal columns; a plain URL reaching this edge is treated as wrapped. */
   width?: number;
-  /** Resolves an on-screen file reference to an existing file; without it, files get no hints. */
+  /** Resolves an on-screen file reference to a file location; without it, files get no hints. */
   resolveFile?: (reference: string) => FileLocation | undefined;
   /**
    * Markdown file link targets with a line (`src/a.ts:42`) from the session.
