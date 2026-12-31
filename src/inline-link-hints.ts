@@ -142,7 +142,13 @@ function screenWidth(rows: readonly ScreenRow[]): number {
   return rows.reduce((max, row) => Math.max(max, row.width), 0);
 }
 
-type LineLinkSpan = { col: number; url: string; kind: "url" | "file" };
+type LineLinkSpan = {
+  col: number;
+  url: string;
+  kind: "url" | "file";
+  /** The ` (target)` Pi printed after this file link, which keeps its line. */
+  printed?: string;
+};
 
 /** A plain URL that runs to the row's right edge continues at the start of the next row. */
 function joinWrappedUrl(
@@ -201,17 +207,36 @@ function continuesPreviousRow(rows: readonly ScreenRow[], row: number, span: Osc
 }
 
 function lineLinkSpans(rows: readonly ScreenRow[], row: number, width: number): LineLinkSpan[] {
-  const spans: LineLinkSpan[] = rows[row]!.osc8.filter(
-    (span) => !continuesPreviousRow(rows, row, span),
-  ).map((span) => ({
+  const osc8 = rows[row]!.osc8.filter((span) => !continuesPreviousRow(rows, row, span));
+  const spans: LineLinkSpan[] = osc8.map((span) => ({
     col: span.start,
     url: span.url,
     kind: isHttpUrl(span.url) ? ("url" as const) : ("file" as const),
   }));
-  spans.push(...bareSpans(rows, row, width));
-  spans.push(...fileSpans(rows[row]!));
+  const plain = [...bareSpans(rows, row, width), ...fileSpans(rows[row]!)];
+  spans.push(...plain.filter((span) => !absorbPrintedTarget(span, osc8, spans)));
   spans.sort((left, right) => left.col - right.col);
   return spans;
+}
+
+/**
+ * With `markdown.showLinkUrls`, Pi prints ` (target)` right after a clickable
+ * link. That printed target is the same link, not a second one: drop it. For a
+ * file link it is also the only spelling that keeps `:line`, so the clickable
+ * span takes it over.
+ */
+function absorbPrintedTarget(
+  span: LineLinkSpan,
+  osc8: readonly Osc8Span[],
+  spans: LineLinkSpan[],
+): boolean {
+  const link = osc8.find((candidate) => span.col === candidate.end + 2);
+  if (!link) return false;
+  if (span.kind === "file" && !isHttpUrl(link.url)) {
+    const owner = spans.find((candidate) => candidate.col === link.start);
+    if (owner) owner.printed = span.url;
+  }
+  return true;
 }
 
 /**
@@ -230,6 +255,11 @@ export type FindVisibleLinkTargetsOptions = {
   width?: number;
   /** Resolves an on-screen file reference to an existing file; without it, files get no hints. */
   resolveFile?: (reference: string) => FileLocation | undefined;
+  /**
+   * Markdown file link targets with a line (`src/a.ts:42`) from the session.
+   * Pi 1.11+ renders them as `file://` links without the line; this restores it.
+   */
+  knownFileLinks?: readonly string[];
   maxTargets?: number;
 };
 
@@ -242,8 +272,38 @@ function toTarget(
   if (span.kind === "url") {
     return { row, col: span.col, url: resolveUrl(span.url, options.knownUrls ?? []), label };
   }
-  const file = options.resolveFile?.(span.url);
+  const file = resolveFileSpan(span, options);
   return file ? { row, col: span.col, url: span.url, label, file } : undefined;
+}
+
+function samePath(left: string, right: string): boolean {
+  const norm = (path: string) => {
+    const slashed = path.replace(/\\/g, "/");
+    return process.platform === "win32" ? slashed.toLowerCase() : slashed;
+  };
+  return norm(left) === norm(right);
+}
+
+/**
+ * A file span's location. A `file://` link Pi resolved from Markdown lost its
+ * line: take it from the printed target, else from the latest session link to
+ * the same file.
+ */
+function resolveFileSpan(
+  span: LineLinkSpan,
+  options: FindVisibleLinkTargetsOptions,
+): FileLocation | undefined {
+  const resolve = options.resolveFile;
+  if (!resolve) return undefined;
+  const printed = span.printed === undefined ? undefined : resolve(span.printed);
+  if (printed?.line !== undefined) return printed;
+  const file = resolve(span.url);
+  if (!file || file.line !== undefined || !/^file:/i.test(span.url)) return file ?? printed;
+  for (const href of [...(options.knownFileLinks ?? [])].reverse()) {
+    const known = resolve(href);
+    if (known?.line !== undefined && samePath(known.path, file.path)) return known;
+  }
+  return file;
 }
 
 function appendRowTargets(

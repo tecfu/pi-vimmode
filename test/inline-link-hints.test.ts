@@ -131,3 +131,48 @@ test("assigns labels in reading order and caps at 52 targets", () => {
   expect(targets[26]).toMatchObject({ label: "A", row: 26 });
   expect(targets[51]).toMatchObject({ label: "Z", row: 51 });
 });
+
+// Pi 1.11+ renders a Markdown link to an existing file as an OSC 8 `file://`
+// link with the line suffix dropped, and with `markdown.showLinkUrls` prints
+// ` (target)` right after a clickable link.
+const osc8 = (url: string, text: string) => `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
+const ROOT = process.platform === "win32" ? "C:/w" : "/w";
+const FILE_URL = process.platform === "win32" ? "file:///C:/w/src/a.ts" : "file:///w/src/a.ts";
+const fakeResolve = (reference: string) => {
+  const match = /^(?:file:\/\/\/?)?(.*?)(?::(\d+))?$/.exec(reference)!;
+  const raw = match[1]!;
+  const path = raw.startsWith("src/") ? `${ROOT}/${raw}` : raw.replace(/^\/(?=[A-Z]:)/, "");
+  if (!path.endsWith("src/a.ts")) return undefined;
+  return { path, line: match[2] ? Number(match[2]) : undefined };
+};
+
+test("restores the line Pi dropped from a Markdown file link, from the session", () => {
+  const targets = findVisibleLinkTargets([`see ${osc8(FILE_URL, "parser")} now`], {
+    resolveFile: fakeResolve,
+    knownFileLinks: ["src/a.ts:3", "src/a.ts:42", "src/other.ts:9"],
+  });
+  expect(targets.map((target) => [target.label, target.col, target.file])).toEqual([
+    ["a", 4, { path: `${ROOT}/src/a.ts`, line: 42 }],
+  ]);
+});
+
+test("keeps a file link without a line when the session has none for it", () => {
+  const targets = findVisibleLinkTargets([osc8(FILE_URL, "parser")], {
+    resolveFile: fakeResolve,
+    knownFileLinks: ["src/other.ts:9"],
+  });
+  expect(targets.map((target) => target.file?.line)).toEqual([undefined]);
+});
+
+test("labels a link once when Pi prints its target beside it (showLinkUrls)", () => {
+  const line =
+    `${osc8(FILE_URL, "parser")} (src/a.ts:42) and ` +
+    `${osc8("https://x.dev/a", "docs")} (https://x.dev/a)`;
+  const targets = findVisibleLinkTargets([line], { resolveFile: fakeResolve });
+  expect(
+    targets.map((target) => [target.label, target.col, target.url, target.file?.line]),
+  ).toEqual([
+    ["a", 0, FILE_URL, 42],
+    ["b", 25, "https://x.dev/a", undefined],
+  ]);
+});

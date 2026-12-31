@@ -91,6 +91,36 @@ export function extractTranscriptLinks(entries: readonly unknown[]): string[] {
   return extractLinksFromText(texts.join("\n"));
 }
 
+const LINE_ANCHOR_RE = /#L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?$/i;
+const LINE_SUFFIX_RE = /:\d+(?::\d+)?$/;
+
+/**
+ * Markdown link targets that name a local file *with a line*, spelled
+ * `path:line[:col]` (`#Lline[Ccol]` and `#La-Lb` ranges become `path:line[:col]`).
+ * Pi 1.11+ renders such a link as an OSC 8 `file://` link and drops the line
+ * (`resolveLinkUrl`), so the transcript text is the only place it survives.
+ */
+export function extractFileLinkTargets(text: string): string[] {
+  const targets: string[] = [];
+  for (const match of text.matchAll(MARKDOWN_LINK_RE)) {
+    const raw = (match[1] ?? "").replace(/^<|>$/g, "");
+    if (/^(https?|mailto):/i.test(raw)) continue;
+    const anchor = LINE_ANCHOR_RE.exec(raw);
+    const target = anchor
+      ? `${raw.slice(0, anchor.index)}:${anchor[1]}${anchor[2] ? `:${anchor[2]}` : ""}`
+      : raw;
+    if (LINE_SUFFIX_RE.test(target) && !targets.includes(target)) targets.push(target);
+  }
+  return targets;
+}
+
+/** File link targets with a line from session branch entries, in branch order. */
+export function extractTranscriptFileLinks(entries: readonly unknown[]): string[] {
+  const texts: string[] = [];
+  for (const entry of entries) collectText(entry, texts);
+  return extractFileLinkTargets(texts.join("\n"));
+}
+
 /** Concatenate link lists, keeping first occurrences. */
 export function mergeLinkLists(...lists: readonly (readonly string[])[]): string[] {
   const merged: string[] = [];

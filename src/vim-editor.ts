@@ -273,6 +273,8 @@ export type VimEditorOptions = {
   queueSource?: QueueManagerSource;
   /** URLs found in the chat transcript, for transcript-window link hints. */
   transcriptLinks?: () => readonly string[];
+  /** Markdown file link targets with a line (`a.ts:42`) from the transcript. */
+  transcriptFileLinks?: () => readonly string[];
   /** Built-in custom actions supplied by the extension lifecycle. */
   builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
   /** Resolves Pi's configured external editor command at keypress time. */
@@ -316,6 +318,7 @@ export class VimEditor extends CustomEditor {
   private readonly queue?: PromptQueueFacade;
   private readonly queueSource?: QueueManagerSource;
   private readonly transcriptLinks?: () => readonly string[];
+  private readonly transcriptFileLinks?: () => readonly string[];
   private readonly customActions?: ReadonlyMap<string, VimCustomActionHandler>;
   private readonly builtinCustomActions?: ReadonlyMap<string, VimCustomActionHandler>;
   private readonly externalEditorCommand?: () => string;
@@ -355,6 +358,7 @@ export class VimEditor extends CustomEditor {
     this.queue = vimOptions?.queue;
     this.queueSource = vimOptions?.queueSource;
     this.transcriptLinks = vimOptions?.transcriptLinks;
+    this.transcriptFileLinks = vimOptions?.transcriptFileLinks;
     this.customActions = configuration?.customActions;
     this.builtinCustomActions = vimOptions?.builtinCustomActions;
     this.externalEditorCommand = vimOptions?.externalEditorCommand;
@@ -1162,6 +1166,7 @@ export class VimEditor extends CustomEditor {
     const cwd = this.externalEditorCwd?.() ?? process.cwd();
     const targets = findVisibleLinkTargets(lines, {
       knownUrls: urls,
+      knownFileLinks: this.transcriptFileLinks?.() ?? [],
       width: this.terminalColumns(),
       resolveFile: (reference) => resolveFileReference(reference, { cwd }),
     });

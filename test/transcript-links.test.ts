@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 
 import {
+  extractFileLinkTargets,
   extractLinksFromText,
+  extractTranscriptFileLinks,
   extractTranscriptLinks,
   mergeLinkLists,
   openExternalLink,
@@ -77,4 +79,22 @@ test("openExternalLink uses the injected opener when set", () => {
   setLinkOpenerForTesting((url) => opened.push(url));
   openExternalLink("https://example.com");
   expect(opened).toEqual(["https://example.com"]);
+});
+
+test("extracts Markdown file link targets that carry a line, normalizing #L anchors", () => {
+  const text = [
+    "[a](src/a.ts:42) [b](<src/b.ts:3:7>) [c](src/c.ts#L10C2) [d](src/d.ts#L5-L9)",
+    "[no line](src/e.ts) [web](https://x.dev/f.ts:1) [mail](mailto:a@b.c) [dup](src/a.ts:42)",
+  ].join("\n");
+  expect(extractFileLinkTargets(text)).toEqual([
+    "src/a.ts:42",
+    "src/b.ts:3:7",
+    "src/c.ts:10:2",
+    "src/d.ts:5",
+  ]);
+});
+
+test("extracts file link targets from session branch entries", () => {
+  const entries = [{ message: { content: [{ type: "text", text: "see [x](lib/x.ts:8)" }] } }];
+  expect(extractTranscriptFileLinks(entries)).toEqual(["lib/x.ts:8"]);
 });

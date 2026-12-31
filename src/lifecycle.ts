@@ -29,7 +29,7 @@ import { QueueService, type CheckpointCapture } from "./queue-service.ts";
 import { type QueueIdentity, defaultQueueDir, QueueFile } from "./queue-store.ts";
 import { queuePaths } from "./queue-store.ts";
 import { registerQueueTool } from "./queue-tool.ts";
-import { extractTranscriptLinks } from "./transcript-links.ts";
+import { extractTranscriptFileLinks, extractTranscriptLinks } from "./transcript-links.ts";
 import {
   type ResetTerminalCursorStyleOptions,
   VimEditor,
@@ -177,6 +177,8 @@ type EditorState = {
   currentShutdown?: () => void;
   /** URL provider for transcript-window link hints, bound to the live session context. */
   currentTranscriptLinks?: () => readonly string[];
+  /** File link targets with a line, for restoring the line Pi drops from `file://` links. */
+  currentTranscriptFileLinks?: () => readonly string[];
   /** Context for built-in custom actions such as get-definition. */
   currentContext?: ExtensionContext;
   /** Built-in handlers available in every editor alongside trusted JS custom actions. */
@@ -208,10 +210,10 @@ type EditorState = {
 function finishInstall(state: EditorState, ctx: ExtensionContext, force = false): void {
   state.currentContext = ctx;
   state.currentShutdown = () => ctx.shutdown();
-  state.currentTranscriptLinks = () =>
-    extractTranscriptLinks(
-      (ctx.sessionManager as { getBranch?: () => unknown[] } | undefined)?.getBranch?.() ?? [],
-    );
+  const branch = () =>
+    (ctx.sessionManager as { getBranch?: () => unknown[] } | undefined)?.getBranch?.() ?? [];
+  state.currentTranscriptLinks = () => extractTranscriptLinks(branch());
+  state.currentTranscriptFileLinks = () => extractTranscriptFileLinks(branch());
   state.notify = (message, level = "info") => ctx.ui.notify(message, level);
   const current = ctx.ui.getEditorComponent();
   if (current === state.editorFactory) {
@@ -294,6 +296,7 @@ function createEditorState(dependencies: VimLifecycleDependencies): EditorState 
       queue: state.queueFacade,
       queueSource: state.queueSource,
       transcriptLinks: () => state.currentTranscriptLinks?.() ?? [],
+      transcriptFileLinks: () => state.currentTranscriptFileLinks?.() ?? [],
       builtinCustomActions: state.builtinCustomActions,
       externalEditorCommand: () =>
         loadExternalEditorCommand({
@@ -700,6 +703,7 @@ export function registerVimLifecycle(
     state.currentShutdown = undefined;
     state.currentContext = undefined;
     state.currentTranscriptLinks = undefined;
+    state.currentTranscriptFileLinks = undefined;
     state.previousEditorFactory = undefined;
     state.hasInstalledFactory = false;
     resetKnownEditors(state, {
