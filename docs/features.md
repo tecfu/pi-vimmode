@@ -282,11 +282,11 @@ W moves to --flag=value; E moves to the end of that WORD; gE from /tmp/a-b moves
 | `p` / `P`           | paste after/before cursor or below/above line                           |
 | `Ctrl-a` / `Ctrl-x` | increment/decrement signed integer under or after cursor                |
 | `~`                 | toggle case under cursor; count toggles span within current line        |
-| `gR{char}`          | replace character(s) and stay normal                                    |
+| `r{char}`           | replace character(s) and stay normal                                    |
 | `s` / `S`           | substitute character/current line and enter insert                      |
 | `.`                 | repeat last supported completed change                                  |
 | `u`                 | undo the last prompt edit                                               |
-| `r` / `Ctrl-r`      | redo the last undone edit on the current branch                         |
+| `Ctrl-r`            | redo the last undone edit on the current branch                         |
 
 Counts work for supported edits:
 
@@ -300,9 +300,9 @@ Counts work for supported edits:
 10<C-a> increment number by 10
 ```
 
-Dot-repeat is intentionally finite. It repeats supported recorded normal-mode changes such as `x`, `D`, `C`, `Ctrl-a`, `Ctrl-x`, `~`, `gR`, `s`, `S`, `dd`, `cc`, `>>`, `<<`, operator motions, operator character-search changes, and text-object changes. It does not replay arbitrary insert-mode text, yanks, macros, Ex substitutions, visual-mode edits, joins, or pastes.
+Dot-repeat is intentionally finite. It repeats supported recorded normal-mode changes such as `x`, `D`, `C`, `Ctrl-a`, `Ctrl-x`, `~`, `r`, `s`, `S`, `dd`, `cc`, `>>`, `<<`, operator motions, operator character-search changes, and text-object changes. It does not replay arbitrary insert-mode text, yanks, macros, Ex substitutions, visual-mode edits, joins, or pastes.
 
-Normal-mode `u` restores the text and cursor from before the last prompt edit. For example, on a one-line prompt, `dd` clears it and `u` puts it back. Typing in insert mode is grouped into one undo step. `r` or `Ctrl-r` redoes an edit on the current branch. If you undo and then make a different edit, `g-` and `g+` step through older and newer edits across branches. Cursor movement alone doesn't create an undo step.
+Normal-mode `u` restores the text and cursor from before the last prompt edit. For example, on a one-line prompt, `dd` clears it and `u` puts it back. Typing in insert mode is grouped into one undo step. `Ctrl-r` redoes an edit on the current branch. If you undo and then make a different edit, `g-` and `g+` step through older and newer edits across branches. Cursor movement alone doesn't create an undo step.
 
 Each Pi session has its own undo history. Repeated `u` can go back through earlier edits, including prompts already submitted; undo only changes the editor, not the conversation. On a clean exit, reload, or session switch, pi-vimmode saves history alongside the Pi session file as `*.vim-undo.json`. Resuming that session restores its history. The file contains draft text, including edits you never sent; remove it as well if you delete the session for privacy. Sessions without a Pi session file keep history only in memory.
 
@@ -521,7 +521,7 @@ Supported actions:
 - `y` yanks selection and returns normal.
 - `d` / `x` deletes selection and returns normal.
 - `c` deletes selection and enters insert.
-- `gR{char}` replaces selected characters and returns normal.
+- `r{char}` replaces selected characters and returns normal.
 - `u` lowercases, `U` uppercases, and `~` toggles selected character case; each returns normal without writing registers.
 - `>` / `<` indents or dedents every touched line and returns normal.
 - `:` opens Ex command-line with `'<,'>` prefilled.
@@ -544,7 +544,7 @@ Supported actions:
 - Motions extend selected line range.
 - `v` switches to visual char mode without resetting anchor.
 - A configured `piVimMode.keymap.commands.visualBlock` binding switches to visual block mode without resetting anchor.
-- `y`, `d`, `x`, `c`, `gR{char}`, `u`, `U`, `~`, `>` / `<`, mark jumps, named register targeting, and `:` work linewise.
+- `y`, `d`, `x`, `c`, `r{char}`, `u`, `U`, `~`, `>` / `<`, mark jumps, named register targeting, and `:` work linewise.
 - Linewise `p` in visual line mode replaces selected lines with the register content.
 
 Example:
@@ -566,7 +566,7 @@ Supported actions:
 - `y` yanks selected slices joined by newlines.
 - `d` / `x` delete selected slices.
 - `c` deletes selected slices and enters insert.
-- `gR{char}` replaces selected cells.
+- `r{char}` replaces selected cells.
 - `u` lowercases, `U` uppercases, and `~` toggles selected cell case without writing registers.
 - `>` / `<` indents or dedents every line touched by the block, regardless of selected columns.
 - `I` starts block insert before block on each selected line; typed text is applied when `Esc` is pressed.

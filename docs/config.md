@@ -756,7 +756,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Canonical factory: `vim.action.command.redo()`
 - Supported mapping scopes: `normal`
 - Arguments: none
-- Default keys: `r`, `ctrl+r`
+- Default keys: `ctrl+r`
 - Compatibility aliases: none
 
 #### `command.repeatChange`
@@ -816,7 +816,7 @@ Generated reference blocks below come from canonical source metadata. Regenerate
 - Canonical factory: `vim.action.command.replaceChar()`
 - Supported mapping scopes: `normal`, `visual`, `visualLine`, `visualBlock`
 - Arguments: none
-- Default keys: `gR`
+- Default keys: `r`
 - Compatibility aliases: none
 
 #### `command.reselectVisual`

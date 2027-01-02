@@ -2536,7 +2536,7 @@ test("macro replay continues after Ex errors", () => {
   expect(editor.getText()).toBe("old!");
 });
 
-test("normal mode u and r undo and redo dd even when Pi's undo key is remapped", () => {
+test("normal mode u and Ctrl-r undo and redo dd even when Pi's undo key is remapped", () => {
   const original = getKeybindings();
   setKeybindings(new KeybindingsManager(TUI_KEYBINDINGS, { "tui.editor.undo": "ctrl+z" }));
   try {
@@ -2547,7 +2547,7 @@ test("normal mode u and r undo and redo dd even when Pi's undo key is remapped",
 
     editor.handleInput("u");
     expectEditorState(editor, { text: "draft", cursor: { line: 0, col: 1 }, mode: "normal" });
-    editor.handleInput("r");
+    editor.handleInput("\x12");
     expectEditorState(editor, { text: "", cursor: { line: 0, col: 0 }, mode: "normal" });
     editor.handleInput("u");
     expect(editor.getText()).toBe("draft");
@@ -2597,7 +2597,7 @@ test("g- and g+ visit both sides of an undo branch", () => {
   expectEditorState(editor, { text: "bc", cursor: { line: 0, col: 0 }, mode: "normal" });
   typeKeys(editor, ["g", "+"]);
   expectEditorState(editor, { text: "ac", cursor: { line: 0, col: 1 }, mode: "normal" });
-  typeKeys(editor, ["u", "r"]);
+  typeKeys(editor, ["u", "\x12"]);
   expect(editor.getText()).toBe("ac");
 });
 
@@ -2606,7 +2606,7 @@ test("normal mode u undoes an insert session in one step", () => {
   editor.setText("draft");
   typeKeys(editor, ["g", "g", "i", "n", "e", "w", "\x1b", "u"]);
   expect(editor.getText()).toBe("draft");
-  editor.handleInput("r");
+  editor.handleInput("\x12");
   expect(editor.getText()).toBe("newdraft");
 });
 
@@ -2619,7 +2619,7 @@ test("undo walks back across prompts submitted without leaving insert mode", () 
     expect(editor.getText()).toBe(text);
   }
   for (const text of ["one", "", "two", "", "draft"]) {
-    editor.handleInput("r");
+    editor.handleInput("\x12");
     expect(editor.getText()).toBe(text);
   }
 });

@@ -125,7 +125,7 @@ The Vim editor SHALL track prompt text changes in a branching history scoped to 
 
 - **WHEN** the user undoes an edit and makes a different edit
 - **THEN** both branches remain available through `g-` and `g+` in chronological order
-- **AND** `r` or `Ctrl-r` redoes on the current branch
+- **AND** `Ctrl-r` redoes on the current branch
 
 #### Scenario: Switch Pi sessions
 

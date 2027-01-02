@@ -3565,8 +3565,8 @@ test("normal mode supports counts, numeric adjustment, replacement, toggle case,
   expect(unicodeToggled.text).toBe("AB😀Cd");
   expect(unicodeToggled.cursor).toEqual(p(0, 4));
 
-  const replacePrefix = handleModalInput({ mode: "normal" }, snapshot, options, "g");
-  const replacePending = handleModalInput(replacePrefix.state, snapshot, options, "R");
+  const replacePending = handleModalInput({ mode: "normal" }, snapshot, options, "r");
+  expect(replacePending.state.pending).toBeDefined();
   const replaced = handleModalInput(replacePending.state, snapshot, options, "z");
   expect(replaced.effects[0]).toMatchObject({ type: "edit", result: { text: "zbc" } });
 
@@ -3662,8 +3662,7 @@ test("normal mode supports character search repeat and dot repeat", () => {
   ]);
   expect(tillReverseRepeated.cursor).toEqual(p(0, 4));
 
-  const replacePrefix = handleModalInput({ mode: "normal" }, snapshot, options, "g");
-  const replacePending = handleModalInput(replacePrefix.state, snapshot, options, "R");
+  const replacePending = handleModalInput({ mode: "normal" }, snapshot, options, "r");
   const replaced = handleModalInput(replacePending.state, snapshot, options, "z");
   const repeatedChange = handleModalInput(
     replaced.state,
@@ -5244,13 +5243,12 @@ test("visual case changes selected text and returns normal without registers", (
 
 test("visual replace changes selected text with a typed character", () => {
   const snapshot = { text: "abc", lines: ["abc"], cursor: { line: 0, col: 2 } };
-  const prefix = handleModalInput(
+  const pending = handleModalInput(
     { mode: "visual", visualAnchor: { line: 0, col: 1 } },
     snapshot,
     options,
-    "g",
+    "r",
   );
-  const pending = handleModalInput(prefix.state, snapshot, options, "R");
   expect(pending.state.pending).toBeDefined();
 
   const replaced = handleModalInput(
@@ -5273,13 +5271,12 @@ test("visual replace changes selected text with a typed character", () => {
 
 test("visual block replace changes selected rectangle with a typed character", () => {
   const snapshot = { text: "abcd\nef", lines: ["abcd", "ef"], cursor: { line: 1, col: 2 } };
-  const prefix = handleModalInput(
+  const pending = handleModalInput(
     { mode: "visualBlock", visualAnchor: { line: 0, col: 1 } },
     snapshot,
     options,
-    "g",
+    "r",
   );
-  const pending = handleModalInput(prefix.state, snapshot, options, "R");
   const replaced = handleModalInput(
     pending.state,
     { text: "abcd\nef", lines: ["abcd", "ef"], cursor: { line: 1, col: 2 } },
